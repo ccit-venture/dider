@@ -76,7 +76,7 @@ describe("Web — homepage", () => {
   test("GET /health → driver sqlite", async () => {
     const app = createTestApp();
     const res = await app.request("/health");
-    expect((await res.json()).driver).toBe("sqlite");
+    expect(((await res.json()) as { driver: string }).driver).toBe("sqlite");
   });
 
   test("navbar homepage tamu → tampil Login & Register", async () => {

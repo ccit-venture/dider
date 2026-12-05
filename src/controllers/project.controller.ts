@@ -154,7 +154,7 @@ export function projectController(db: Db) {
   // POST /studio/documents/:id/archive — arsipkan (sembunyi dari publik, bukan hapus)
   app.post("/documents/:id/archive", requireAuth(db), (c) => {
     const user = currentUser(c);
-    const doc = projects.findById(c.req.param("id"));
+    const doc = projects.findById(c.req.param("id") ?? "");
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
       return redirect(c, "/studio/documents");
@@ -175,7 +175,7 @@ export function projectController(db: Db) {
   // POST /studio/documents/:id/publish — terbitkan lagi dari arsip
   app.post("/documents/:id/publish", requireAuth(db), (c) => {
     const user = currentUser(c);
-    const doc = projects.findById(c.req.param("id"));
+    const doc = projects.findById(c.req.param("id") ?? "");
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
       return redirect(c, "/studio/documents?status=archived");
@@ -212,7 +212,7 @@ export function projectController(db: Db) {
 
   // POST /studio/documents/:id/restore — restore dari trash
   app.post("/documents/:id/restore", requireAuth(db), (c) => {
-    const id = c.req.param("id");
+    const id = c.req.param("id") ?? "";
     const doc = projects.findById(id);
     if (!doc || doc.status !== "trashed") {
       flashError(c, "Dokumen tidak ditemukan di trash.");
@@ -239,7 +239,7 @@ export function projectController(db: Db) {
 
 /** Soft delete: pindahkan ke trash. File PDF tetap di disk. */
 function softDelete(c: Context, projects: ProjectModel, user: PublicUser | null) {
-  const id = c.req.param("id");
+  const id = c.req.param("id") ?? "";
   const doc = projects.findById(id);
   if (!doc) {
     flashError(c, "Dokumen tidak ditemukan.");
@@ -265,7 +265,7 @@ function hardDelete(
   user: PublicUser | null,
   opts: { allowActive?: boolean } = {}
 ) {
-  const id = c.req.param("id");
+  const id = c.req.param("id") ?? "";
   const doc = projects.findById(id);
   if (!doc) {
     flashError(c, "Dokumen tidak ditemukan.");

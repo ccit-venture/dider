@@ -70,15 +70,9 @@ jobs:
         # jadi ini pemeriksaan statis, bukan artefak deploy.
         run: bun build src/index.ts --target=bun --external "@supabase/supabase-js" --outfile=/tmp/dider-check.js
 
-      - name: Type check (informatif)
-        # Repo masih punya error tipe bawaan (parameter Hono), jadi langkah ini
-        # TIDAK memblokir: tetap ditampilkan agar error BARU terlihat di PR.
-        # Hapus continue-on-error setelah error bawaan dibereskan.
-        continue-on-error: true
-        run: |
-          echo "::group::tsc --noEmit (baseline saat ini: 90 error bawaan)"
-          bunx tsc --noEmit || true
-          echo "::endgroup::"
+      - name: Type check
+        # Wajib hijau: repo sudah bersih dari error tipe (0 error).
+        run: bunx tsc --noEmit
 
       - name: Penjaga artefak (jangan sampai ter-commit)
         # Berkas runtime & rahasia tidak boleh ikut masuk repo/PR.

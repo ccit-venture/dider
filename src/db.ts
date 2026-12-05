@@ -19,6 +19,9 @@ export async function initDb(): Promise<Db> {
   const driver = (env.DB_DRIVER || "sqlite") as Driver;
 
   if (driver === "supabase") {
+    // Dependensi opsional: hanya dibutuhkan kalau DB_DRIVER=supabase.
+    // `bun add @supabase/supabase-js` sebelum memakai mode ini.
+    // @ts-expect-error — modul tidak terpasang pada setup sqlite-only
     const { createClient } = await import("@supabase/supabase-js");
     const supabase = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!);
     return { driver, sqlite: null, supabase };

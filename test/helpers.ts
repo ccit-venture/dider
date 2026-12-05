@@ -56,9 +56,14 @@ export const formPostHeaders = {
   "content-type": "application/x-www-form-urlencoded",
 };
 
+/** Aplikasi apa pun yang punya `request()` — Hono mengembalikan Response atau Promise<Response>. */
+export type TestApp = {
+  request: (path: string, init?: RequestInit) => Response | Promise<Response>;
+};
+
 /** Register user + return cookie session. */
 export async function registerUser(
-  app: { request: (path: string, init?: RequestInit) => Promise<Response> },
+  app: TestApp,
   username = "admin",
   password = "rahasia123"
 ): Promise<string> {
