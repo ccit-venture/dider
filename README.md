@@ -5,6 +5,7 @@
 > membukanya dengan pengalaman **flipbook** (halaman bisa ditarik & dibalik
 > seperti majalah sungguhan), langsung di browser.
 
+[![CI](https://github.com/ccit-venture/dider/actions/workflows/ci.yml/badge.svg)](https://github.com/ccit-venture/dider/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Stack](https://img.shields.io/badge/stack-Bun%20%7C%20Hono%20%7C%20Eta%20%7C%20SQLite-blue)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -457,8 +458,45 @@ POST di test wajib menyertakan header `origin` (CSRF) — lihat `formHeaders` di
 | `test/reader.test.ts` | aset vendor reader, deep link, gestur mobile, zoom |
 | `test/web.test.ts` | render view, auth, upload valid/invalid, alur dokumen, flash |
 
-CI (`.github/workflows/ci.yml`) menjalankan `bun install` + `bun test` +
-`bun run build:css` pada setiap push/PR ke `master`.
+### CI (GitHub Actions)
+
+Workflow `.github/workflows/ci.yml` berjalan pada **setiap Pull Request ke
+`master`** dan setiap push ke `master`. Terdiri dari dua job, keduanya **wajib
+hijau** sebelum PR bisa di-merge (lihat *Branch protection* di bawah):
+
+| Job | Yang diperiksa |
+|---|---|
+| **`verify`** | `bun install --frozen-lockfile` (lockfile harus sinkron), `bun test`, `bun run build:css`, CSS hasil build tidak kosong, `bun build` (semua import resolve), dan penjaga artefak (`.env`, `data/`, `uploads/`, `*.db`, `public/style.css` tidak boleh ter-track) |
+| **`docker`** | `docker build` image produksi, lalu container dijalankan dan `/health` harus merespons |
+
+Type check (`tsc --noEmit`) ikut ditampilkan tapi **belum memblokir**, karena
+repo masih punya error tipe bawaan. Error baru tetap terlihat di log PR.
+
+### Branch protection
+
+`master` dilindungi dengan aturan berikut (dikelola lewat GitHub Settings →
+Branches, atau API):
+
+- **Status check wajib:** `verify` dan `docker` — PR tidak bisa merge kalau
+  salah satu merah atau belum selesai.
+- **Wajib branch up-to-date** sebelum merge (`strict`), jadi PR harus di-rebase
+  atau merge `master` terbaru dulu.
+- **Minimal 1 approval** dari reviewer.
+- **Diskusi harus resolved** sebelum merge.
+- **Force push & hapus branch dilarang.**
+
+Admin repo bisa melewati aturan ini untuk keadaan darurat, tapi alur normalnya
+adalah menunggu CI hijau.
+
+Menjalankan pemeriksaan CI secara lokal sebelum push:
+
+```bash
+bun install --frozen-lockfile
+bun test
+bun run build:css
+bun build src/index.ts --target=bun --external "@supabase/supabase-js" --outfile=/tmp/check.js
+docker build -t dider:test .        # opsional, butuh Docker
+```
 
 ---
 
