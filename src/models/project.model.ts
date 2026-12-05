@@ -7,10 +7,10 @@ export type Status = "published" | "archived" | "trashed";
 
 export type Project = {
   id: string;
-  nama: string;
+  title: string;
   slug: string;
   pdf_path: string;
-  kategori: string;
+  category: string;
   status: Status;
   views: number;
   uploader_id: string | null;
@@ -23,7 +23,7 @@ export type Project = {
 
 export type ProjectSummary = Pick<
   Project,
-  | "id" | "nama" | "slug" | "pdf_path" | "kategori" | "status" | "views" | "uploader_id"
+  | "id" | "title" | "slug" | "pdf_path" | "category" | "status" | "views" | "uploader_id"
   | "created_at" | "updated_at" | "archived_at" | "deleted_at"
 > & {
   /** Nama tampilan uploader (full_name atau username). NULL kalau data lama. */
@@ -51,10 +51,10 @@ export type SearchOptions = {
 };
 
 const SHELF_SELECT = `
-  SELECT p.id, p.nama, p.slug, p.pdf_path, p.kategori, p.status, p.views, p.uploader_id,
+  SELECT p.id, p.title, p.slug, p.pdf_path, p.category, p.status, p.views, p.uploader_id,
          p.created_at, p.updated_at, p.archived_at, p.deleted_at,
          COALESCE(u.full_name, u.username) AS uploader,
-         (SELECT GROUP_CONCAT(l.nama, '||')
+         (SELECT GROUP_CONCAT(l.title, '||')
             FROM project_labels pl JOIN labels l ON l.id = pl.label_id
            WHERE pl.project_id = p.id) AS labels
   FROM projects p
@@ -65,19 +65,19 @@ const SHELF_SELECT = `
 export class ProjectModel {
   constructor(private db: Database) {}
 
-  /** List dokumen terbit (default), terbaru dulu. */
+  /** Daftar dokumen terbit (default), terbaru dulu. */
   list(): ProjectSummary[] {
     return this.search({ status: "published" });
   }
 
-  /** List dokumen terbit milik satu user (dipakai kontributor). */
+  /** Daftar dokumen terbit milik satu user (dipakai contributor). */
   listByUploader(uploaderId: string): ProjectSummary[] {
     return this.search({ status: "published", uploaderId });
   }
 
   /**
    * Ringkasan untuk dashboard studio, dihitung per status.
-   * uploaderId opsional — kontributor hanya melihat angkanya sendiri.
+   * uploaderId opsional — contributor hanya melihat angkanya sendiri.
    */
   stats(uploaderId?: string | null): {
     published: number;
@@ -110,15 +110,15 @@ export class ProjectModel {
     return this.search({ status: "published", uploaderId, limit });
   }
 
-  /** List dokumen untuk rak: sort 'latest' (terbaru) atau 'popular' (paling dibaca). */
+  /** Daftar dokumen untuk rak: sort 'latest' (terbaru) atau 'popular' (paling dibaca). */
   listShelf(sort: ShelfSort = "latest"): ProjectSummary[] {
     return this.search({ sort });
   }
 
   /**
-   * Pencarian + filter untuk halaman jelajah publik.
+   * Pencarian + filter untuk halaman explore publik.
    * sort: 'latest' (terbaru) | 'popular' (paling dibaca) | 'oldest' (terlama).
-   * q: kata kunci pada nama dokumen / nama uploader.
+   * q: kata kunci pada judul dokumen / nama uploader.
    */
   /** WHERE + parameter bersama untuk search() dan count(). */
   private filter(opts: SearchOptions): { where: string; params: (string | number)[] } {
@@ -138,7 +138,7 @@ export class ProjectModel {
       params.push(opts.labelSlug);
     }
     if (q) {
-      where += " AND (p.nama LIKE ? OR COALESCE(u.full_name, u.username) LIKE ?)";
+      where += " AND (p.title LIKE ? OR COALESCE(u.full_name, u.username) LIKE ?)";
       const like = `%${q}%`;
       params.push(like, like);
     }
@@ -172,7 +172,7 @@ export class ProjectModel {
     return row.c;
   }
 
-  /** List dokumen di trash, terbaru di-trash dulu. */
+  /** Daftar dokumen di trash, terbaru di-trash dulu. */
   listTrashed(uploaderId?: string | null): ProjectSummary[] {
     return this.search({ status: "trashed", uploaderId, sort: "trashed" });
   }
@@ -184,7 +184,7 @@ export class ProjectModel {
       .get(id) as (Project & { uploader: string | null }) | null;
   }
 
-  /** Ambil dokumen lewat slug publik (/majalah/:slug). */
+  /** Ambil dokumen lewat slug publik (/read/:slug). */
   findBySlug(slug: string): (Project & { uploader: string | null }) | null {
     return this.db
       .query(`${SHELF_SELECT} WHERE p.slug = ?`)
@@ -192,8 +192,8 @@ export class ProjectModel {
   }
 
   /** Slug unik untuk judul baru; tambah akhiran angka kalau sudah dipakai. */
-  uniqueSlug(nama: string): string {
-    const base = slugify(nama);
+  uniqueSlug(title: string): string {
+    const base = slugify(title);
     const taken = (s: string) =>
       Boolean(this.db.query("SELECT 1 FROM projects WHERE slug = ?").get(s));
     let slug = base;
@@ -204,16 +204,16 @@ export class ProjectModel {
 
   /** Simpan dokumen baru (PDF sudah ditulis ke uploads/), return id. */
   create(
-    nama: string,
+    title: string,
     pdfPath: string,
     id: string = randomUUID(),
     uploaderId: string | null = null
   ): string {
     this.db
       .query(
-        "INSERT INTO projects (id, nama, slug, pdf_path, kategori, uploader_id) VALUES (?, ?, ?, ?, 'latest', ?)"
+        "INSERT INTO projects (id, title, slug, pdf_path, category, uploader_id) VALUES (?, ?, ?, ?, 'latest', ?)"
       )
-      .run(id, nama, this.uniqueSlug(nama), pdfPath, uploaderId);
+      .run(id, title, this.uniqueSlug(title), pdfPath, uploaderId);
     return id;
   }
 

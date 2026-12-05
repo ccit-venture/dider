@@ -2,9 +2,9 @@
 <% it.title = "Dider — Baca dokumen & majalah digital CCIT FTUI" %>
 
 <%
-  const featured = it.dokumen.length > 0 ? it.dokumen[0] : null;
-  const rest = it.dokumen.slice(1);
-  const baru = (iso) => {
+  const featured = it.documents.length > 0 ? it.documents[0] : null;
+  const rest = it.documents.slice(1);
+  const isRecent = (iso) => {
     const t = new Date(String(iso).replace(" ", "T") + "Z").getTime();
     return !isNaN(t) && Date.now() - t < 7 * 24 * 60 * 60 * 1000;
   };
@@ -24,17 +24,17 @@
         Publikasi CCIT FTUI dibuka dengan pengalaman flipbook — halaman bisa dibalik seperti majalah sungguhan, langsung di browser.
       </p>
       <div class="mt-7 flex flex-wrap items-center gap-3">
-        <a href="/jelajah" class="bg-gold-500 text-navy-950 font-semibold px-5 py-3 rounded-xl hover:bg-gold-600 inline-flex items-center gap-2">
+        <a href="/explore" class="bg-gold-500 text-navy-950 font-semibold px-5 py-3 rounded-xl hover:bg-gold-600 inline-flex items-center gap-2">
           <i class="bx bx-collection text-lg"></i> Jelajahi Semua
         </a>
         <% if (featured) { %>
-          <a href="/majalah/<%= featured.slug %>" class="border-2 border-navy-900 text-navy-900 font-semibold px-5 py-3 rounded-xl hover:bg-navy-900 hover:text-white inline-flex items-center gap-2">
+          <a href="/read/<%= featured.slug %>" class="border-2 border-navy-900 text-navy-900 font-semibold px-5 py-3 rounded-xl hover:bg-navy-900 hover:text-white inline-flex items-center gap-2">
             <i class="bx bx-book-open text-lg"></i> Baca Edisi Terbaru
           </a>
         <% } %>
       </div>
-      <% if (it.dokumen.length > 0) { %>
-        <form method="get" action="/jelajah" class="mt-6 flex max-w-md items-center gap-2">
+      <% if (it.documents.length > 0) { %>
+        <form method="get" action="/explore" class="mt-6 flex max-w-md items-center gap-2">
           <div class="relative flex-1">
             <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
             <input type="search" name="q" placeholder="Cari judul majalah…"
@@ -46,7 +46,7 @@
     </div>
 
     <div class="relative h-64 sm:h-80 hidden sm:block">
-      <% if (it.dokumen.length === 0) { %>
+      <% if (it.documents.length === 0) { %>
         <div class="absolute inset-0 rounded-2xl bg-gradient-to-br from-navy-100 to-slate-100 border border-slate-200 grid place-items-center">
           <div class="text-center">
             <i class="bx bx-book-add text-6xl text-navy-300"></i>
@@ -54,9 +54,9 @@
           </div>
         </div>
       <% } else { %>
-        <% const preview = it.dokumen.slice(0, 3).reverse(); %>
+        <% const preview = it.documents.slice(0, 3).reverse(); %>
         <% preview.forEach(function (d, i) { %>
-          <a href="/majalah/<%= d.slug %>"
+          <a href="/read/<%= d.slug %>"
             class="absolute rounded-xl overflow-hidden bg-white border border-slate-200 shadow-xl transition-transform hover:-translate-y-2
                    <%= i === 0 ? 'left-0 top-6 w-36 sm:w-44 -rotate-6' : (i === 1 ? 'left-24 sm:left-32 top-0 w-40 sm:w-48 rotate-2 z-10' : 'right-0 top-8 w-36 sm:w-44 rotate-6') %>">
             <div class="aspect-[3/4] bg-slate-100">
@@ -76,14 +76,14 @@
       <h2 class="text-2xl font-extrabold text-navy-900">Rak Buku</h2>
       <p class="text-sm text-slate-500 mt-1">Terbitan terbaru dari CCIT FTUI</p>
     </div>
-    <% if (it.total > it.dokumen.length) { %>
-      <a href="/jelajah" class="inline-flex items-center gap-2 text-sm font-semibold text-navy-900 hover:text-gold-600">
+    <% if (it.total > it.documents.length) { %>
+      <a href="/explore" class="inline-flex items-center gap-2 text-sm font-semibold text-navy-900 hover:text-gold-600">
         Lihat semua <%= it.total %> terbitan <i class="bx bx-right-arrow-alt text-lg"></i>
       </a>
     <% } %>
   </div>
 
-  <% if (it.dokumen.length === 0) { %>
+  <% if (it.documents.length === 0) { %>
     <div class="bg-white border border-dashed border-slate-300 rounded-2xl px-6 py-16 text-center">
       <i class="bx bx-book-add text-5xl text-slate-300"></i>
       <p class="font-semibold text-navy-900 mt-3 mb-1">Rak masih kosong</p>
@@ -96,35 +96,35 @@
 
     <!-- Kartu unggulan -->
     <div class="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden mb-10 grid sm:grid-cols-[220px_1fr]">
-      <a href="/majalah/<%= featured.slug %>" class="block bg-slate-100 aspect-[3/4] sm:aspect-auto">
+      <a href="/read/<%= featured.slug %>" class="block bg-slate-100 aspect-[3/4] sm:aspect-auto">
         <canvas class="book-cover w-full h-full block" data-src="/uploads/<%= featured.pdf_path.replace(/^uploads\//, '') %>"></canvas>
       </a>
       <div class="p-6 sm:p-8 flex flex-col justify-center">
         <div class="flex items-center gap-2 mb-3">
           <span class="text-[11px] font-bold tracking-widest uppercase text-navy-700">Terbaru</span>
-          <% if (baru(featured.created_at)) { %>
+          <% if (isRecent(featured.created_at)) { %>
             <span class="bg-gold-500 text-navy-950 text-[11px] font-bold px-2 py-0.5 rounded-full">BARU</span>
           <% } %>
-          <% if (it.populer.indexOf(featured.id) !== -1) { %>
+          <% if (it.popular.indexOf(featured.id) !== -1) { %>
             <span class="bg-navy-900 text-white text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
               <i class="bx bxs-flame text-gold-400"></i> POPULER
             </span>
           <% } %>
         </div>
-        <h3 class="text-2xl font-extrabold text-navy-900 leading-tight"><%= featured.nama %></h3>
+        <h3 class="text-2xl font-extrabold text-navy-900 leading-tight"><%= featured.title %></h3>
         <p class="text-sm text-slate-500 mt-2">
-          oleh <%= featured.uploader ?? "Anonim" %> · <%= it.formatTanggal(featured.created_at) %> · <%= featured.views %>× dibaca
+          oleh <%= featured.uploader ?? "Anonim" %> · <%= it.formatDate(featured.created_at) %> · <%= featured.views %>× dibaca
         </p>
-        <% const labelFeatured = (featured.labels || "").split("||").filter(Boolean); %>
-        <% if (labelFeatured.length > 0) { %>
+        <% const featuredLabels = (featured.labels || "").split("||").filter(Boolean); %>
+        <% if (featuredLabels.length > 0) { %>
           <div class="flex flex-wrap gap-1.5 mt-2">
-            <% labelFeatured.forEach(function (nama) { %>
+            <% featuredLabels.forEach(function (nama) { %>
               <span class="bg-white border border-slate-200 text-navy-800 text-[11px] font-semibold px-2 py-0.5 rounded-full"><%= nama %></span>
             <% }) %>
           </div>
         <% } %>
         <div class="mt-5">
-          <a href="/majalah/<%= featured.slug %>"
+          <a href="/read/<%= featured.slug %>"
             class="inline-flex items-center gap-2 bg-gold-500 text-navy-950 font-semibold px-5 py-2.5 rounded-xl hover:bg-gold-600">
             <i class="bx bx-book-open text-lg"></i> Baca Sekarang
           </a>
@@ -135,7 +135,7 @@
     <% if (rest.length > 0) { %>
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
         <% rest.forEach(function (d) { %>
-          <%~ include("/partials/book-card", { kartu: d, populer: it.populer }) %>
+          <%~ include("/partials/book-card", { card: d, popular: it.popular }) %>
         <% }) %>
       </div>
     <% } %>

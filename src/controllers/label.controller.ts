@@ -12,7 +12,7 @@ function currentUser(c: Context): PublicUser | null {
   return (c.get("user" as never) as PublicUser | null) ?? null;
 }
 
-/** Controller: /studio/label — kelola daftar label (admin) + tempel label ke dokumen. */
+/** Controller: /studio/labels — kelola daftar label (admin) + tempel label ke dokumen. */
 export function labelController(db: Db) {
   const app = new Hono();
 
@@ -24,19 +24,19 @@ export function labelController(db: Db) {
   const labels = new LabelModel(db.sqlite);
   const projects = new ProjectModel(db.sqlite);
 
-  // GET /studio/label — daftar label + form tambah (khusus admin, dengan pagination)
-  app.get("/label", requireAdmin(db), (c) => {
+  // GET /studio/labels — daftar label + form tambah (khusus admin, dengan pagination)
+  app.get("/labels", requireAdmin(db), (c) => {
     const q = (c.req.query("q") ?? "").trim();
     const pagination = buildPagination({
       pageRaw: c.req.query("page"),
       perRaw: c.req.query("per"),
       total: labels.count({ q }),
-      baseUrl: "/studio/label",
+      baseUrl: "/studio/labels",
       params: { q },
     });
 
-    return view(c, "studio/label/index", {
-      daftar: labels.listWithCount({
+    return view(c, "studio/labels/index", {
+      labels: labels.listWithCount({
         q,
         limit: pagination.per,
         offset: pageOffset(pagination),
@@ -46,76 +46,76 @@ export function labelController(db: Db) {
     });
   });
 
-  // POST /studio/label — tambah label
-  app.post("/label", requireAdmin(db), async (c) => {
+  // POST /studio/labels — tambah label
+  app.post("/labels", requireAdmin(db), async (c) => {
     const body = await c.req.parseBody();
-    const nama = String(body.nama ?? "").trim();
+    const title = String(body.title ?? "").trim();
 
-    if (!nama) {
+    if (!title) {
       flashError(c, "Nama label wajib diisi.");
-      return redirect(c, "/studio/label");
+      return redirect(c, "/studio/labels");
     }
-    if (nama.length > 30) {
+    if (title.length > 30) {
       flashError(c, "Nama label maksimal 30 karakter.");
-      return redirect(c, "/studio/label");
+      return redirect(c, "/studio/labels");
     }
-    const dibuat = labels.create(nama);
-    if (!dibuat) {
-      flashError(c, `Label "${nama}" sudah ada.`);
-      return redirect(c, "/studio/label");
+    const created = labels.create(title);
+    if (!created) {
+      flashError(c, `Label "${title}" sudah ada.`);
+      return redirect(c, "/studio/labels");
     }
-    flashSuccess(c, `Label "${dibuat.nama}" ditambahkan.`);
-    return redirect(c, "/studio/label");
+    flashSuccess(c, `Label "${created.title}" ditambahkan.`);
+    return redirect(c, "/studio/labels");
   });
 
-  // POST /studio/label/:id/delete — hapus label (relasi dokumen ikut dibersihkan)
-  app.post("/label/:id/delete", requireAdmin(db), (c) => {
+  // POST /studio/labels/:id/delete — hapus label (relasi dokumen ikut dibersihkan)
+  app.post("/labels/:id/delete", requireAdmin(db), (c) => {
     const id = c.req.param("id");
     const label = labels.listWithCount().find((l) => l.id === id);
     if (!label) {
       flashError(c, "Label tidak ditemukan.");
-      return redirect(c, "/studio/label");
+      return redirect(c, "/studio/labels");
     }
     labels.delete(id);
-    flashSuccess(c, `Label "${label.nama}" dihapus.`);
-    return redirect(c, "/studio/label");
+    flashSuccess(c, `Label "${label.title}" dihapus.`);
+    return redirect(c, "/studio/labels");
   });
 
-  // POST /studio/dokumen/:id/label — simpan label sebuah dokumen.
-  // Admin boleh semua dokumen; kontributor hanya miliknya.
-  app.post("/dokumen/:id/label", requireAuth(db), async (c) => {
+  // POST /studio/documents/:id/labels — simpan label sebuah dokumen.
+  // Admin boleh semua dokumen; contributor hanya miliknya.
+  app.post("/documents/:id/labels", requireAuth(db), async (c) => {
     const user = currentUser(c);
     const doc = projects.findById(c.req.param("id"));
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
-      return redirect(c, "/studio/dokumen");
+      return redirect(c, "/studio/documents");
     }
-    const boleh = user?.role === "admin" || doc.uploader_id === user?.id;
-    if (!boleh) {
+    const allowed = user?.role === "admin" || doc.uploader_id === user?.id;
+    if (!allowed) {
       flashError(c, "Kamu tidak berhak memberi label dokumen ini.");
-      return redirect(c, "/studio/dokumen");
+      return redirect(c, "/studio/documents");
     }
 
     const body = await c.req.parseBody({ all: true });
-    const mentah = body["label"];
-    const dipilih = (Array.isArray(mentah) ? mentah : mentah ? [mentah] : [])
+    const raw = body["label"];
+    const picked = (Array.isArray(raw) ? raw : raw ? [raw] : [])
       .map((v) => String(v))
       .filter(Boolean);
 
     // Hanya simpan id yang benar-benar ada (jaga dari input liar).
     const valid = new Set(labels.listWithCount().map((l) => l.id));
-    const ids = dipilih.filter((id) => valid.has(id));
+    const ids = picked.filter((id) => valid.has(id));
 
     labels.setFor(doc.id, ids);
     flashSuccess(
       c,
       ids.length === 0
-        ? `Label dokumen "${doc.nama}" dikosongkan.`
-        : `Label dokumen "${doc.nama}" diperbarui (${ids.length}).`
+        ? `Label dokumen "${doc.title}" dikosongkan.`
+        : `Label dokumen "${doc.title}" diperbarui (${ids.length}).`
     );
 
-    const balik = c.req.query("status") === "archived" ? "?status=archived" : "";
-    return redirect(c, `/studio/dokumen${balik}`);
+    const back = c.req.query("status") === "archived" ? "?status=archived" : "";
+    return redirect(c, `/studio/documents${back}`);
   });
 
   return app;

@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
 import type { Database } from "bun:sqlite";
 
-/** Peran user: 'admin' = internal CCIT, 'kontributor' = pengunggah biasa. */
-export type Role = "admin" | "kontributor";
+/** Peran user: 'admin' = internal CCIT, 'contributor' = pengunggah biasa. */
+export type Role = "admin" | "contributor";
 
 /** Opsi daftar akun (pencarian, filter peran, pagination). */
 export type UserListOptions = {
@@ -48,7 +48,7 @@ export class UserModel {
     const hash = await Bun.password.hash(password);
     // User pertama otomatis admin supaya selalu ada yang bisa mengelola.
     const { c } = this.db.query("SELECT COUNT(*) AS c FROM users").get() as { c: number };
-    const role: Role = c === 0 ? "admin" : "kontributor";
+    const role: Role = c === 0 ? "admin" : "contributor";
     this.db
       .query(
         "INSERT INTO users (id, username, full_name, password_hash, role) VALUES (?, ?, ?, ?, ?)"
@@ -77,7 +77,7 @@ export class UserModel {
       parts.push("(u.username LIKE ? OR u.full_name LIKE ?)");
       params.push(`%${q}%`, `%${q}%`);
     }
-    if (opts.role === "admin" || opts.role === "kontributor") {
+    if (opts.role === "admin" || opts.role === "contributor") {
       parts.push("u.role = ?");
       params.push(opts.role);
     }
@@ -85,11 +85,11 @@ export class UserModel {
   }
 
   /** Daftar akun + jumlah dokumennya (khusus admin), dengan pencarian & pagination. */
-  list(opts: UserListOptions = {}): (PublicUser & { jumlah_dokumen: number })[] {
+  list(opts: UserListOptions = {}): (PublicUser & { document_count: number })[] {
     const { where, params } = this.filter(opts);
     let sql = `SELECT u.id, u.username, u.full_name, u.role, u.created_at,
                       (SELECT COUNT(*) FROM projects p
-                        WHERE p.uploader_id = u.id AND p.status != 'trashed') AS jumlah_dokumen
+                        WHERE p.uploader_id = u.id AND p.status != 'trashed') AS document_count
                  FROM users u
                 WHERE ${where}
                 ORDER BY u.role = 'admin' DESC, u.username COLLATE NOCASE ASC`;
@@ -97,7 +97,7 @@ export class UserModel {
       sql += " LIMIT ? OFFSET ?";
       params.push(String(opts.limit), String(opts.offset ?? 0));
     }
-    return this.db.query(sql).all(...params) as (PublicUser & { jumlah_dokumen: number })[];
+    return this.db.query(sql).all(...params) as (PublicUser & { document_count: number })[];
   }
 
   /** Jumlah akun yang cocok filter (untuk pagination). */
@@ -110,13 +110,13 @@ export class UserModel {
   }
 
   /** Jumlah akun per peran (tanpa filter), untuk ringkasan di halaman akun. */
-  countByRole(): { admin: number; kontributor: number } {
+  countByRole(): { admin: number; contributor: number } {
     const rows = this.db
       .query("SELECT role, COUNT(*) AS c FROM users GROUP BY role")
       .all() as { role: Role; c: number }[];
-    const hasil = { admin: 0, kontributor: 0 };
-    for (const r of rows) hasil[r.role] = r.c;
-    return hasil;
+    const result = { admin: 0, contributor: 0 };
+    for (const r of rows) result[r.role] = r.c;
+    return result;
   }
 
   countAdmins(): number {

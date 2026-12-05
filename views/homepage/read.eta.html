@@ -1,9 +1,9 @@
 <% layout("/layouts/homepage") %>
-<% it.title = it.dokumen.nama + " — Dider" %>
+<% it.title = it.document.title + " — Dider" %>
 
 <% /* Reader flipbook layar penuh (gaya pubhtml5): toolbar atas + drawer
    thumbnail + navigasi bawah. Semua interaksi di browser (tanpa JSON API). */ %>
-<div id="reader" data-judul="<%= it.dokumen.nama %>"
+<div id="reader" data-title="<%= it.document.title %>"
   class="fixed inset-x-0 top-0 z-40 flex h-[100dvh] select-none flex-col overscroll-none bg-slate-900 text-slate-100">
 
   <header class="flex h-12 shrink-0 items-center gap-0.5 border-b border-white/10 bg-slate-900/95 px-1 backdrop-blur sm:h-14 sm:gap-1 sm:px-3">
@@ -16,9 +16,9 @@
     </button>
 
     <div class="min-w-0 flex-1 px-1 sm:px-2">
-      <p class="truncate text-sm font-semibold text-white"><%= it.dokumen.nama %></p>
+      <p class="truncate text-sm font-semibold text-white"><%= it.document.title %></p>
       <p class="truncate text-[11px] text-slate-400">
-        oleh <%= it.dokumen.uploader ?? "Anonim" %> · <%= it.formatTanggal(it.dokumen.created_at) %>
+        oleh <%= it.document.uploader ?? "Anonim" %> · <%= it.formatDate(it.document.created_at) %>
       </p>
     </div>
 
@@ -49,7 +49,7 @@
     <button id="btn-share" type="button" class="rdr-btn" title="Bagikan tautan halaman" aria-label="Bagikan">
       <i class="bx bx-share-alt text-lg"></i>
     </button>
-    <a id="btn-download" href="/uploads/<%= it.dokumen.pdf_path %>" download class="rdr-btn hidden sm:inline-flex"
+    <a id="btn-download" href="/uploads/<%= it.document.pdf_path %>" download class="rdr-btn hidden sm:inline-flex"
       title="Unduh PDF" aria-label="Unduh PDF">
       <i class="bx bx-download text-lg"></i>
     </a>
@@ -61,7 +61,7 @@
       aria-label="Daftar halaman">
       <p class="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Halaman</p>
       <div id="thumbs-list" class="space-y-2"></div>
-      <a href="/uploads/<%= it.dokumen.pdf_path %>" download
+      <a href="/uploads/<%= it.document.pdf_path %>" download
         class="mt-3 flex items-center justify-center gap-1.5 rounded-lg border border-white/15 px-2 py-2 text-[11px] font-semibold text-slate-300 sm:hidden">
         <i class="bx bx-download"></i> Unduh PDF
       </a>
@@ -128,7 +128,7 @@
   const fullscreenIcon = document.getElementById("fullscreen-icon");
   const btnShare = document.getElementById("btn-share");
   const toastEl = document.getElementById("toast");
-  const docTitle = readerEl.dataset.judul || document.title;
+  const docTitle = readerEl.dataset.title || document.title;
 
   // ---------------------------------------------------------------- state
   let flipbookEl = document.getElementById("flipbook");
@@ -1229,7 +1229,7 @@
   // --------------------------------------------------------------- start up
   (async () => {
     try {
-      pdf = await pdfjsLib.getDocument({ url: "/uploads/<%= it.dokumen.pdf_path %>" }).promise;
+      pdf = await pdfjsLib.getDocument({ url: "/uploads/<%= it.document.pdf_path %>" }).promise;
       total = pdf.numPages;
 
       const first = await pdf.getPage(1);

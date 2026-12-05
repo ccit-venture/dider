@@ -2,7 +2,7 @@
 <% it.title = "Akun — Dider Studio" %>
 <% it.pageTitle = "Akun" %>
 
-<form method="get" action="/studio/akun" class="flex flex-wrap items-center gap-2 mb-5">
+<form method="get" action="/studio/accounts" class="flex flex-wrap items-center gap-2 mb-5">
   <div class="relative">
     <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
     <input type="search" name="q" value="<%= it.q %>" placeholder="Cari nama atau username…"
@@ -11,14 +11,14 @@
 
   <div class="inline-flex bg-slate-100 p-1 rounded-xl text-sm font-semibold">
     <%
-      const peranOpsi = [
+      const roleOptions = [
         { key: "all", label: "Semua" },
         { key: "admin", label: "Admin" },
-        { key: "kontributor", label: "Kontributor" },
+        { key: "contributor", label: "Contributor" },
       ];
     %>
-    <% peranOpsi.forEach(function (o) { %>
-      <a href="/studio/akun?<%= o.key === "all" ? "" : "peran=" + o.key %><%= it.q ? (o.key === "all" ? "q=" : "&q=") + encodeURIComponent(it.q) : "" %>"
+    <% roleOptions.forEach(function (o) { %>
+      <a href="/studio/accounts?<%= o.key === "all" ? "" : "role=" + o.key %><%= it.q ? (o.key === "all" ? "q=" : "&q=") + encodeURIComponent(it.q) : "" %>"
         class="px-3 py-1.5 rounded-lg <%= it.role === o.key ? "bg-navy-900 text-white shadow-sm" : "text-slate-600 hover:text-navy-900" %>">
         <%= o.label %>
       </a>
@@ -27,17 +27,17 @@
 
   <button type="submit" class="bg-navy-900 text-white text-sm font-semibold px-3 py-2 rounded-lg hover:bg-navy-800">Cari</button>
   <% if (it.q) { %>
-    <a href="/studio/akun<%= it.role === "all" ? "" : "?peran=" + it.role %>" class="text-sm text-slate-500 hover:text-red-600 cursor-pointer"><i class="bx bx-x-circle"></i> Hapus</a>
+    <a href="/studio/accounts<%= it.role === "all" ? "" : "?role=" + it.role %>" class="text-sm text-slate-500 hover:text-red-600 cursor-pointer"><i class="bx bx-x-circle"></i> Hapus</a>
   <% } %>
 
   <p class="text-sm text-slate-500 ml-auto">
     <i class="bx bx-group"></i> <%= it.pagination.total %> akun ·
-    <%= it.ringkasan.admin %> admin · <%= it.ringkasan.kontributor %> kontributor
+    <%= it.summary.admin %> admin · <%= it.summary.contributor %> contributor
   </p>
 </form>
 
 <div class="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-  <% it.daftar.forEach(function (u) { %>
+  <% it.accounts.forEach(function (u) { %>
     <div data-user-id="<%= u.id %>" class="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70">
       <div class="flex items-center gap-3 min-w-0">
         <span class="<%= u.role === 'admin' ? 'bg-gold-500/20 text-navy-900' : 'bg-slate-100 text-slate-600' %> font-bold rounded-full w-10 h-10 grid place-items-center shrink-0">
@@ -46,7 +46,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 min-w-0">
             <p class="font-semibold truncate"><%= u.full_name || u.username %></p>
-            <% if (u.id === it.diriSendiri) { %>
+            <% if (u.id === it.currentUserId) { %>
               <span class="text-[11px] font-normal text-slate-400 shrink-0">(kamu)</span>
             <% } %>
             <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full <%= u.role === 'admin' ? 'bg-navy-900 text-white' : 'bg-slate-100 text-slate-600' %>">
@@ -54,18 +54,18 @@
             </span>
           </div>
           <p class="text-xs text-slate-400 mt-0.5 truncate">
-            @<%= u.username %> · <%= u.jumlah_dokumen %> dokumen · gabung <%= it.formatTanggal(u.created_at) %>
+            @<%= u.username %> · <%= u.document_count %> dokumen · gabung <%= it.formatDate(u.created_at) %>
           </p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-3 shrink-0">
-        <form method="post" action="/studio/akun/<%= u.id %>/role" class="inline">
-          <input type="hidden" name="role" value="<%= u.role === 'admin' ? 'kontributor' : 'admin' %>" />
+        <form method="post" action="/studio/accounts/<%= u.id %>/role" class="inline">
+          <input type="hidden" name="role" value="<%= u.role === 'admin' ? 'contributor' : 'admin' %>" />
           <button type="submit" class="text-sm text-navy-700 hover:text-navy-900 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            <% if (u.id === it.diriSendiri && u.role === "admin") { %>disabled title="Tidak bisa menurunkan diri sendiri"<% } %>>
+            <% if (u.id === it.currentUserId && u.role === "admin") { %>disabled title="Tidak bisa menurunkan diri sendiri"<% } %>>
             <i class="bx bx-transfer"></i>
-            <%= u.role === "admin" ? "Jadikan kontributor" : "Jadikan admin" %>
+            <%= u.role === "admin" ? "Jadikan contributor" : "Jadikan admin" %>
           </button>
         </form>
 
@@ -73,7 +73,7 @@
           class="text-sm text-slate-600 hover:text-navy-900 cursor-pointer"><i class="bx bx-key"></i> Reset password</button>
 
         <dialog id="pw-<%= u.id %>" class="m-auto rounded-2xl p-0 backdrop:bg-navy-950/60 w-[calc(100vw-2rem)] max-w-xs shadow-2xl">
-          <form method="post" action="/studio/akun/<%= u.id %>/password" class="p-6 space-y-4">
+          <form method="post" action="/studio/accounts/<%= u.id %>/password" class="p-6 space-y-4">
             <div class="flex items-start justify-between gap-4">
               <div>
                 <h2 class="font-bold text-navy-900">Reset password</h2>
@@ -111,7 +111,7 @@
   </p>
 </div>
 
-<%~ include("/partials/pagination", { pagination: it.pagination, baseUrl: "/studio/akun", params: { q: it.q, peran: it.role === "all" ? "" : it.role } }) %>
+<%~ include("/partials/pagination", { pagination: it.pagination, baseUrl: "/studio/accounts", params: { q: it.q, role: it.role === "all" ? "" : it.role } }) %>
 
 <script>
   // Validasi reset password: minimal 6 karakter dan konfirmasi harus sama.

@@ -18,9 +18,9 @@ export function web(db: Db) {
   app.route("/", pageController(db)); // homepage
   app.route("/studio", authController(db)); // /studio/login, /studio/register, /studio/logout
   app.route("/studio", dashboardController(db)); // /studio (dashboard)
-  app.route("/studio", projectController(db)); // /studio/dokumen, /studio/dokumen/trash
-  app.route("/studio", labelController(db)); // /studio/label (admin) + tempel label dokumen
-  app.route("/studio", accountController(db)); // /studio/akun (admin)
+  app.route("/studio", projectController(db)); // /studio/documents, /studio/documents/trash
+  app.route("/studio", labelController(db)); // /studio/labels (admin) + tempel label dokumen
+  app.route("/studio", accountController(db)); // /studio/accounts (admin)
 
   return app;
 }

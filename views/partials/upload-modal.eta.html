@@ -1,5 +1,5 @@
 <dialog id="upload-modal" class="m-auto rounded-2xl p-0 backdrop:bg-navy-950/60 w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
-  <form method="post" action="/studio/dokumen" enctype="multipart/form-data" class="p-6 space-y-4">
+  <form method="post" action="/studio/documents" enctype="multipart/form-data" class="p-6 space-y-4">
     <div class="flex items-start justify-between gap-4">
       <div>
         <h2 class="font-bold text-lg text-navy-900">Upload Dokumen</h2>
@@ -10,7 +10,7 @@
     </div>
     <div>
       <label for="nama" class="block text-sm font-medium mb-1.5">Nama Dokumen</label>
-      <input id="nama" name="nama" required placeholder="Majalah Angkatan 2026"
+      <input id="nama" name="title" required placeholder="Majalah Angkatan 2026"
         class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-gold-500" />
     </div>
     <div>

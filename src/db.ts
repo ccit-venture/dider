@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { env } from "bun";
 import { mkdirSync } from "fs";
-import { slugify } from "./lib/slug";
 
 export type Driver = "sqlite" | "supabase";
 
@@ -30,34 +29,76 @@ export async function initDb(): Promise<Db> {
   mkdirSync("uploads", { recursive: true });
   const sqlite = new Database(env.DB_FILE || "data/app.db", { create: true });
   sqlite.exec("PRAGMA journal_mode = WAL;");
+  sqlite.exec("PRAGMA foreign_keys = ON;");
   migrate(sqlite);
   return { driver, sqlite, supabase: null };
 }
 
+/**
+ * Skema awal (fresh) — proyek ini belum dideploy, jadi tidak ada migrasi
+ * inkremental (`ALTER TABLE`). Semua tabel ditulis lengkap di sini; kalau skema
+ * berubah, ubah definisi di bawah lalu buat ulang database lokal.
+ */
 export function migrate(db: Database) {
   db.exec(`
+    -- Akun: role 'admin' (internal CCIT) atau 'contributor' (pengunggah).
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
       full_name TEXT,
       password_hash TEXT NOT NULL,
-      created_at TEXT DEFAULT (datetime('now'))
+      role TEXT NOT NULL DEFAULT 'contributor'
+        CHECK (role IN ('admin','contributor')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Sesi login (cookie 'sid').
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      created_at TEXT DEFAULT (datetime('now'))
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- Dokumen PDF. status = sumber kebenaran tampil/tidaknya sebuah dokumen;
+    -- archived_at & deleted_at hanya jejak waktu.
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      pdf_path TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'latest',
+      status TEXT NOT NULL DEFAULT 'published'
+        CHECK (status IN ('published','archived','trashed')),
+      views INTEGER NOT NULL DEFAULT 0,
+      uploader_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      archived_at TEXT,
+      deleted_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Label terkurasi (didefinisikan admin) — mencegah label liar seperti
+    -- "DM" vs "digital marketing".
+    CREATE TABLE IF NOT EXISTS labels (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Relasi many-to-many dokumen ↔ label.
+    CREATE TABLE IF NOT EXISTS project_labels (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+      PRIMARY KEY (project_id, label_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status, uploader_id);
+    CREATE INDEX IF NOT EXISTS idx_projects_views ON projects(views DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_project_labels_label ON project_labels(label_id);
   `);
 
-  // Peran user: 'admin' (internal CCIT) atau 'kontributor' (mahasiswa/pengunggah).
-  const userCols = db.query("PRAGMA table_info(users)").all() as { name: string }[];
-  if (!userCols.some((c) => c.name === "role")) {
-    db.exec(
-      "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'kontributor' CHECK (role IN ('admin','kontributor'));"
-    );
-  }
   // Jangan sampai tidak ada admin sama sekali: user terlama jadi admin.
   const adminCount = db.query("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get() as {
     c: number;
@@ -66,106 +107,5 @@ export function migrate(db: Database) {
     db.exec(
       "UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1);"
     );
-  }
-
-  // Migrasi skema lama → baru: projects lama (ukuran/halaman JSON) di-drop,
-  // diganti skema dokumen PDF (pdf_path).
-  const cols = db.query("PRAGMA table_info(projects)").all() as { name: string }[];
-  if (cols.length > 0 && !cols.some((c) => c.name === "pdf_path")) {
-    db.exec("DROP TABLE projects;");
-  }
-
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY,
-      nama TEXT NOT NULL,
-      pdf_path TEXT NOT NULL,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
-  `);
-
-  // Soft delete: dokumen di-trash ditandai deleted_at (NULL = aktif).
-  const projectCols = db.query("PRAGMA table_info(projects)").all() as { name: string }[];
-  if (!projectCols.some((c) => c.name === "deleted_at")) {
-    db.exec("ALTER TABLE projects ADD COLUMN deleted_at TEXT;");
-  }
-  // Bookshelf: kategori (default 'latest') + jumlah tampil (untuk 'popular').
-  if (!projectCols.some((c) => c.name === "kategori")) {
-    db.exec("ALTER TABLE projects ADD COLUMN kategori TEXT NOT NULL DEFAULT 'latest';");
-  }
-  if (!projectCols.some((c) => c.name === "views")) {
-    db.exec("ALTER TABLE projects ADD COLUMN views INTEGER NOT NULL DEFAULT 0;");
-  }
-  // Sumber buku: user yang meng-upload (NULL untuk data lama).
-  if (!projectCols.some((c) => c.name === "uploader_id")) {
-    db.exec("ALTER TABLE projects ADD COLUMN uploader_id TEXT;");
-  }
-
-  // Slug URL publik (/majalah/:slug) — dibangkitkan dari nama dokumen.
-  if (!projectCols.some((c) => c.name === "slug")) {
-    db.exec("ALTER TABLE projects ADD COLUMN slug TEXT;");
-  }
-  backfillSlugs(db);
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_slug ON projects(slug);");
-
-  // Status dokumen = sumber kebenaran tampil/tidaknya sebuah dokumen.
-  // archived_at & deleted_at hanya jejak waktu (kapan diarsipkan/dibuang).
-  if (!projectCols.some((c) => c.name === "archived_at")) {
-    db.exec("ALTER TABLE projects ADD COLUMN archived_at TEXT;");
-  }
-  if (!projectCols.some((c) => c.name === "status")) {
-    db.exec(
-      "ALTER TABLE projects ADD COLUMN status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published','archived','trashed'));"
-    );
-    // Backfill data lama: dokumen di trash → 'trashed', sisanya tetap terbit.
-    db.exec("UPDATE projects SET status = 'trashed' WHERE deleted_at IS NOT NULL;");
-  }
-  db.exec(
-    "CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status, uploader_id);"
-  );
-
-  // Label terkurasi (admin yang mendefinisikan) + relasi many-to-many.
-  // Kontributor hanya memilih dari daftar ini — mencegah label liar seperti
-  // "DM" vs "digital marketing" yang dulu jadi alasan kategori bebas dihapus.
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS labels (
-      id TEXT PRIMARY KEY,
-      nama TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS project_labels (
-      project_id TEXT NOT NULL,
-      label_id TEXT NOT NULL,
-      PRIMARY KEY (project_id, label_id)
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_project_labels_label
-      ON project_labels(label_id);
-  `);
-}
-
-/** Isi slug untuk baris lama (dan yang masih NULL) supaya unik & stabil. */
-function backfillSlugs(db: Database) {
-  const rows = db.query("SELECT id, nama FROM projects WHERE slug IS NULL OR slug = ''").all() as {
-    id: string;
-    nama: string;
-  }[];
-  if (rows.length === 0) return;
-
-  const used = new Set(
-    (db.query("SELECT slug FROM projects WHERE slug IS NOT NULL").all() as { slug: string }[])
-      .map((r) => r.slug)
-  );
-  const update = db.query("UPDATE projects SET slug = ? WHERE id = ?");
-  for (const row of rows) {
-    const base = slugify(row.nama);
-    let slug = base;
-    let n = 2;
-    while (used.has(slug)) slug = `${base}-${n++}`;
-    used.add(slug);
-    update.run(slug, row.id);
   }
 }

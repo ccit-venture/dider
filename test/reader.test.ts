@@ -24,22 +24,22 @@ async function uploadAndRead(): Promise<{ id: string; html: string }> {
   const cookie = await registerUser(app);
 
   const form = new FormData();
-  form.append("nama", "Majalah Tes");
+  form.append("title", "Majalah Tes");
   form.append("pdf", new File([PDF_BODY], "majalah.pdf", { type: "application/pdf" }));
-  await app.request("/studio/dokumen", {
+  await app.request("/studio/documents", {
     method: "POST",
     headers: { cookie, ...formHeaders },
     body: form,
   });
 
-  const list = await app.request("/studio/dokumen", { headers: { cookie } });
+  const list = await app.request("/studio/documents", { headers: { cookie } });
   const listHtml = await list.text();
   const id = listHtml.match(/data-doc-id="([0-9a-f-]+)"/)?.[1];
-  const slug = listHtml.match(/\/majalah\/([a-z0-9-]+)/)?.[1];
+  const slug = listHtml.match(/\/read\/([a-z0-9-]+)/)?.[1];
   expect(id).toBeTruthy();
   expect(slug).toBeTruthy();
 
-  const baca = await app.request(`/majalah/${slug}`);
+  const baca = await app.request(`/read/${slug}`);
   expect(baca.status).toBe(200);
   return { id: id!, html: await baca.text() };
 }
@@ -63,7 +63,7 @@ describe("Reader — bundle page-flip (flipbook)", () => {
     expect(typeof St.PageFlip).toBe("function");
   });
 
-  test("halaman /majalah/:slug memakai nama global yang benar (St.PageFlip)", async () => {
+  test("halaman /read/:slug memakai nama global yang benar (St.PageFlip)", async () => {
     const { id, html } = await uploadAndRead();
     try {
       expect(html).toContain("St.PageFlip");
@@ -73,7 +73,7 @@ describe("Reader — bundle page-flip (flipbook)", () => {
     }
   });
 
-  test("halaman /majalah/:slug memuat semua aset vendor yang dibutuhkan", async () => {
+  test("halaman /read/:slug memuat semua aset vendor yang dibutuhkan", async () => {
     const { id, html } = await uploadAndRead();
     try {
       expect(html).toContain("/vendor/page-flip/dist/js/page-flip.browser.js");
@@ -126,7 +126,7 @@ describe("Reader — bundle page-flip (flipbook)", () => {
     }
   });
 
-  test("halaman /majalah/:slug memuat kontrol reader layar penuh (toolbar, thumbnail, zoom)", async () => {
+  test("halaman /read/:slug memuat kontrol reader layar penuh (toolbar, thumbnail, zoom)", async () => {
     const { id, html } = await uploadAndRead();
     try {
       // Toolbar atas: kembali, daftar halaman, zoom, mode halaman, suara, layar penuh, bagikan, unduh

@@ -15,9 +15,9 @@ const post = (app: App, path: string, cookie: string, body?: Record<string, stri
     body: new URLSearchParams(body ?? {}).toString(),
   });
 
-/** Ambil id user dari halaman /studio/akun berdasarkan username. */
+/** Ambil id user dari halaman /studio/accounts berdasarkan username. */
 async function userId(app: App, cookie: string, username: string): Promise<string> {
-  const html = await (await app.request("/studio/akun", { headers: { cookie } })).text();
+  const html = await (await app.request("/studio/accounts", { headers: { cookie } })).text();
   const potongan = html.split('data-user-id="').slice(1);
   const cocok = potongan.find((p) => p.includes(`@${username} `));
   expect(cocok).toBeTruthy();
@@ -25,12 +25,12 @@ async function userId(app: App, cookie: string, username: string): Promise<strin
 }
 
 describe("Akun — manajemen user (admin)", () => {
-  test("admin melihat daftar akun; kontributor ditolak", async () => {
+  test("admin melihat daftar akun; contributor ditolak", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     const mhsCookie = await registerUser(app, "mahasiswa");
 
-    const ok = await app.request("/studio/akun", { headers: { cookie: adminCookie } });
+    const ok = await app.request("/studio/accounts", { headers: { cookie: adminCookie } });
     expect(ok.status).toBe(200);
     const html = await ok.text();
     expect(html).toContain("@adminccit");
@@ -38,7 +38,7 @@ describe("Akun — manajemen user (admin)", () => {
     expect(html).toContain("Admin CCIT");
     expect(html).toContain("Kontributor");
 
-    const denied = await app.request("/studio/akun", { headers: { cookie: mhsCookie } });
+    const denied = await app.request("/studio/accounts", { headers: { cookie: mhsCookie } });
     expect(denied.status).toBe(302);
     expect(denied.headers.get("location")).toBe("/studio");
   });
@@ -51,28 +51,28 @@ describe("Akun — manajemen user (admin)", () => {
     const adminHtml = await (await app.request("/studio", { headers: { cookie: adminCookie } })).text();
     expect(adminHtml).toContain("KONTEN SAYA");
     expect(adminHtml).toContain("ADMIN");
-    expect(adminHtml).toContain('href="/studio/postingan"');
-    expect(adminHtml).toContain('href="/studio/akun"');
-    expect(adminHtml).toContain('href="/studio/label"');
+    expect(adminHtml).toContain('href="/studio/posts"');
+    expect(adminHtml).toContain('href="/studio/accounts"');
+    expect(adminHtml).toContain('href="/studio/labels"');
 
     const mhsHtml = await (await app.request("/studio", { headers: { cookie: mhsCookie } })).text();
     expect(mhsHtml).toContain("KONTEN SAYA");
-    expect(mhsHtml).not.toContain('href="/studio/postingan"');
-    expect(mhsHtml).not.toContain('href="/studio/akun"');
-    expect(mhsHtml).not.toContain('href="/studio/label"');
+    expect(mhsHtml).not.toContain('href="/studio/posts"');
+    expect(mhsHtml).not.toContain('href="/studio/accounts"');
+    expect(mhsHtml).not.toContain('href="/studio/labels"');
   });
 
-  test("admin bisa menaikkan peran kontributor menjadi admin", async () => {
+  test("admin bisa menaikkan peran contributor menjadi admin", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     await registerUser(app, "mahasiswa");
 
     const id = await userId(app, adminCookie, "mahasiswa");
-    const res = await post(app, `/studio/akun/${id}/role`, adminCookie, { role: "admin" });
+    const res = await post(app, `/studio/accounts/${id}/role`, adminCookie, { role: "admin" });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/akun");
+    expect(res.headers.get("location")).toBe("/studio/accounts");
 
-    const html = await (await app.request("/studio/akun", { headers: { cookie: adminCookie } })).text();
+    const html = await (await app.request("/studio/accounts", { headers: { cookie: adminCookie } })).text();
     const baris = html.split('data-user-id="').find((p) => p.includes("@mahasiswa "))!;
     expect(baris).toContain("Admin CCIT");
   });
@@ -83,17 +83,17 @@ describe("Akun — manajemen user (admin)", () => {
 
     const id = await userId(app, adminCookie, "adminccit");
     // Coba turunkan diri sendiri (satu-satunya admin)
-    const res = await post(app, `/studio/akun/${id}/role`, adminCookie, { role: "kontributor" });
+    const res = await post(app, `/studio/accounts/${id}/role`, adminCookie, { role: "contributor" });
     expect(res.status).toBe(302);
 
-    const page = await app.request("/studio/akun", {
+    const page = await app.request("/studio/accounts", {
       headers: { cookie: `${adminCookie.split(";")[0]}; ${cookieFrom(res)}` },
     });
     const html = await page.text();
     expect(html).toContain("Tidak bisa menurunkan admin terakhir");
 
     // Masih admin
-    const masih = await app.request("/studio/akun", { headers: { cookie: adminCookie } });
+    const masih = await app.request("/studio/accounts", { headers: { cookie: adminCookie } });
     expect(masih.status).toBe(200);
   });
 
@@ -102,7 +102,7 @@ describe("Akun — manajemen user (admin)", () => {
     const adminCookie = await registerUser(app, "adminccit");
     await registerUser(app, "adminkedua");
     const idKedua = await userId(app, adminCookie, "adminkedua");
-    await post(app, `/studio/akun/${idKedua}/role`, adminCookie, { role: "admin" });
+    await post(app, `/studio/accounts/${idKedua}/role`, adminCookie, { role: "admin" });
 
     // Login sebagai admin kedua untuk mendapat cookie-nya
     const login = await app.request("/studio/login", {
@@ -113,15 +113,15 @@ describe("Akun — manajemen user (admin)", () => {
     const cookie2 = cookieFrom(login);
     expect(cookie2).toContain("sid=");
 
-    const res = await post(app, `/studio/akun/${idKedua}/role`, cookie2, { role: "kontributor" });
+    const res = await post(app, `/studio/accounts/${idKedua}/role`, cookie2, { role: "contributor" });
     expect(res.status).toBe(302);
-    const page = await app.request("/studio/akun", {
+    const page = await app.request("/studio/accounts", {
       headers: { cookie: `${cookie2.split(";")[0]}; ${cookieFrom(res)}` },
     });
     expect(await page.text()).toContain("peranmu sendiri");
 
     // admin pertama tetap ada → jumlah admin minimal 1
-    const html = await (await app.request("/studio/akun", { headers: { cookie: adminCookie } })).text();
+    const html = await (await app.request("/studio/accounts", { headers: { cookie: adminCookie } })).text();
     const baris = html.split('data-user-id="').find((p) => p.includes("@adminkedua "))!;
     expect(baris).toContain("Admin CCIT");
   });
@@ -140,38 +140,38 @@ describe("Akun — manajemen user (admin)", () => {
       });
 
     // 1) Terlalu pendek ditolak
-    const pendek = await post(app, `/studio/akun/${id}/password`, adminCookie, {
+    const pendek = await post(app, `/studio/accounts/${id}/password`, adminCookie, {
       password: "12345",
       password_confirm: "12345",
     });
-    let page = await app.request("/studio/akun", {
+    let page = await app.request("/studio/accounts", {
       headers: { cookie: `${adminCookie.split(";")[0]}; ${cookieFrom(pendek)}` },
     });
     expect(await page.text()).toContain("minimal 6 karakter");
     expect((await loginDengan("12345")).status).toBe(200); // belum berubah
 
     // 2) Konfirmasi tidak sama ditolak
-    const beda = await post(app, `/studio/akun/${id}/password`, adminCookie, {
+    const beda = await post(app, `/studio/accounts/${id}/password`, adminCookie, {
       password: "barubaru123",
       password_confirm: "barubaru124",
     });
-    page = await app.request("/studio/akun", {
+    page = await app.request("/studio/accounts", {
       headers: { cookie: `${adminCookie.split(";")[0]}; ${cookieFrom(beda)}` },
     });
     expect(await page.text()).toContain("Konfirmasi password tidak sama");
     expect((await loginDengan("barubaru123")).status).toBe(200); // belum berubah
 
     // 3) Tanpa kolom konfirmasi juga ditolak (guard server, bukan cuma klien)
-    const tanpaKonfirmasi = await post(app, `/studio/akun/${id}/password`, adminCookie, {
+    const tanpaKonfirmasi = await post(app, `/studio/accounts/${id}/password`, adminCookie, {
       password: "barubaru123",
     });
-    page = await app.request("/studio/akun", {
+    page = await app.request("/studio/accounts", {
       headers: { cookie: `${adminCookie.split(";")[0]}; ${cookieFrom(tanpaKonfirmasi)}` },
     });
     expect(await page.text()).toContain("Konfirmasi password tidak sama");
 
     // 4) Pasangan yang valid berhasil
-    const res = await post(app, `/studio/akun/${id}/password`, adminCookie, {
+    const res = await post(app, `/studio/accounts/${id}/password`, adminCookie, {
       password: "barubaru123",
       password_confirm: "barubaru123",
     });
@@ -197,7 +197,7 @@ describe("Akun — manajemen user (admin)", () => {
     const adminCookie = await registerUser(app, "adminccit");
     await registerUser(app, "mahasiswa");
 
-    const html = await (await app.request("/studio/akun", { headers: { cookie: adminCookie } })).text();
+    const html = await (await app.request("/studio/accounts", { headers: { cookie: adminCookie } })).text();
 
     expect(html).toContain('name="password_confirm"');
     expect(html).toContain('placeholder="Ulangi password baru"');
@@ -208,17 +208,17 @@ describe("Akun — manajemen user (admin)", () => {
     expect(html).toContain('minlength="6"');
   });
 
-  test("kontributor tidak bisa mengubah peran atau mereset password", async () => {
+  test("contributor tidak bisa mengubah peran atau mereset password", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     const mhsCookie = await registerUser(app, "mahasiswa");
     const idAdmin = await userId(app, adminCookie, "adminccit");
 
-    const r1 = await post(app, `/studio/akun/${idAdmin}/role`, mhsCookie, { role: "kontributor" });
+    const r1 = await post(app, `/studio/accounts/${idAdmin}/role`, mhsCookie, { role: "contributor" });
     expect(r1.status).toBe(302);
     expect(r1.headers.get("location")).toBe("/studio");
 
-    const r2 = await post(app, `/studio/akun/${idAdmin}/password`, mhsCookie, { password: "diambilalih" });
+    const r2 = await post(app, `/studio/accounts/${idAdmin}/password`, mhsCookie, { password: "diambilalih" });
     expect(r2.status).toBe(302);
     expect(r2.headers.get("location")).toBe("/studio");
 
@@ -237,30 +237,30 @@ describe("Akun — manajemen user (admin)", () => {
     await registerUser(app, "mahasiswa");
 
     const form = new FormData();
-    form.append("nama", "Dokumen Arsip Uji");
+    form.append("title", "Dokumen Arsip Uji");
     form.append("pdf", new File(["%PDF-1.4\n%%EOF"], "a.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie: adminCookie, origin: "http://localhost:3000" },
       body: form,
     });
 
-    const list = await (await app.request("/studio/postingan", { headers: { cookie: adminCookie } })).text();
+    const list = await (await app.request("/studio/posts", { headers: { cookie: adminCookie } })).text();
     const id = list.split('data-doc-id="')[1].split('"')[0];
 
-    await post(app, `/studio/dokumen/${id}/archive`, adminCookie);
+    await post(app, `/studio/documents/${id}/archive`, adminCookie);
 
-    const terbit = await (await app.request("/studio/postingan", { headers: { cookie: adminCookie } })).text();
+    const terbit = await (await app.request("/studio/posts", { headers: { cookie: adminCookie } })).text();
     expect(terbit).not.toContain("Dokumen Arsip Uji");
 
     const arsip = await (
-      await app.request("/studio/postingan?status=archived", { headers: { cookie: adminCookie } })
+      await app.request("/studio/posts?status=archived", { headers: { cookie: adminCookie } })
     ).text();
     expect(arsip).toContain("Dokumen Arsip Uji");
-    // Filter tetap di halaman admin, bukan pindah ke /studio/dokumen
-    expect(arsip).toContain('href="/studio/postingan?status=archived"');
+    // Filter tetap di halaman admin, bukan pindah ke /studio/documents
+    expect(arsip).toContain('href="/studio/posts?status=archived"');
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, adminCookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, adminCookie);
     try {
       (await import("fs")).unlinkSync(`uploads/${id}.pdf`);
     } catch {
@@ -272,7 +272,7 @@ describe("Akun — manajemen user (admin)", () => {
     const app = createTestApp();
     const cookie = await registerUser(app, "adminccit");
 
-    const html = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const html = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     const topbar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
 
     expect(topbar).toContain('aria-label="Breadcrumb"');
@@ -302,15 +302,15 @@ describe("Akun — manajemen user (admin)", () => {
     const cookie = await registerUser(app, "adminccit");
 
     const form = new FormData();
-    form.append("nama", "Dokumen Aksi");
+    form.append("title", "Dokumen Aksi");
     form.append("pdf", new File(["%PDF-1.4\n%%EOF"], "a.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, origin: "http://localhost:3000" },
       body: form,
     });
 
-    const html = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const html = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     const id = html.split('data-doc-id="')[1].slice(0, 36);
     const baris = html.split('data-doc-id="').find((r) => r.startsWith(id))!;
 
@@ -319,27 +319,27 @@ describe("Akun — manajemen user (admin)", () => {
     expect(baris).toContain("cursor-pointer");
 
     // Hapus permanen (tab Trash) memakai dialog konfirmasi, bukan confirm() browser
-    await post(app, `/studio/dokumen/${id}/delete`, cookie, { mode: "soft" });
+    await post(app, `/studio/documents/${id}/delete`, cookie, { mode: "soft" });
     const trash = await (
-      await app.request("/studio/dokumen?status=trashed", { headers: { cookie } })
+      await app.request("/studio/documents?status=trashed", { headers: { cookie } })
     ).text();
     const barisTrash = trash.split('data-doc-id="').find((r) => r.startsWith(id))!;
     expect(barisTrash).toContain(`id="hard-${id}"`);
-    expect(barisTrash).toContain(`action="/studio/dokumen/${id}/hard-delete"`);
+    expect(barisTrash).toContain(`action="/studio/documents/${id}/hard-delete"`);
     expect(barisTrash).toContain("m-auto rounded-2xl p-0 backdrop:bg-navy-950/60");
     expect(barisTrash).toContain(">Batal<");
     expect(barisTrash).not.toContain("hover:underline");
 
-    await post(app, `/studio/dokumen/${id}/hard-delete`, cookie);
+    await post(app, `/studio/documents/${id}/hard-delete`, cookie);
   });
 
   test("tidak ada lagi confirm() bawaan browser untuk aksi hapus", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app, "adminccit");
-    await post(app, "/studio/label", cookie, { nama: "Label Modal Uji" });
+    await post(app, "/studio/labels", cookie, { title: "Label Modal Uji" });
 
-    const dokumen = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
-    const label = await (await app.request("/studio/label", { headers: { cookie } })).text();
+    const dokumen = await (await app.request("/studio/documents", { headers: { cookie } })).text();
+    const label = await (await app.request("/studio/labels", { headers: { cookie } })).text();
     const dashboard = await (await app.request("/studio", { headers: { cookie } })).text();
 
     for (const html of [dokumen, label, dashboard]) {
@@ -353,25 +353,25 @@ describe("Akun — manajemen user (admin)", () => {
   test("hapus label memakai modal, bukan tombol langsung", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app, "adminccit");
-    await post(app, "/studio/label", cookie, { nama: "Label Uji Modal" });
+    await post(app, "/studio/labels", cookie, { title: "Label Uji Modal" });
 
-    const html = await (await app.request("/studio/label", { headers: { cookie } })).text();
+    const html = await (await app.request("/studio/labels", { headers: { cookie } })).text();
     const idLabel = html.split('data-label-id="')[1].slice(0, 36);
 
     expect(html).toContain(`id="hapus-label-${idLabel}"`);
-    expect(html).toContain(`action="/studio/label/${idLabel}/delete"`);
+    expect(html).toContain(`action="/studio/labels/${idLabel}/delete"`);
     expect(html).toContain("Hapus label?");
     expect(html).toContain("Hapus Label");
     // Tidak ada tombol submit langsung di baris (harus lewat dialog)
-    expect(html).not.toContain(`action="/studio/label/${idLabel}/delete" class="shrink-0"`);
+    expect(html).not.toContain(`action="/studio/labels/${idLabel}/delete" class="shrink-0"`);
   });
 
-  test("badge peran menempel di samping nama, bukan di baris tombol", async () => {
+  test("badge peran menempel di samping title, bukan di baris tombol", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     await registerUser(app, "mahasiswa");
 
-    const html = await (await app.request("/studio/akun", { headers: { cookie: adminCookie } })).text();
+    const html = await (await app.request("/studio/accounts", { headers: { cookie: adminCookie } })).text();
     const baris = html.split('data-user-id="').find((r) => r.includes("@mahasiswa "))!;
 
     // Badge muncul sebelum baris aksi (di blok nama)
@@ -393,20 +393,20 @@ describe("Akun — manajemen user (admin)", () => {
     const pemicu = "document.getElementById('upload-modal').showModal()";
 
     // Trash: tanpa tombol upload, dengan penjelasan trash kosong
-    for (const url of ["/studio/dokumen?status=trashed", "/studio/postingan?status=trashed"]) {
+    for (const url of ["/studio/documents?status=trashed", "/studio/posts?status=trashed"]) {
       const html = await (await app.request(url, { headers: { cookie } })).text();
       expect(html).not.toContain(pemicu);
       expect(html).toContain("Trash kosong");
     }
 
     // Arsip: juga tanpa tombol upload (dokumen tidak dipublikasikan)
-    for (const url of ["/studio/dokumen?status=archived", "/studio/postingan?status=archived"]) {
+    for (const url of ["/studio/documents?status=archived", "/studio/posts?status=archived"]) {
       const html = await (await app.request(url, { headers: { cookie } })).text();
       expect(html).not.toContain(pemicu);
     }
 
     // Terbit: satu-satunya tempat dengan tombol upload
-    const terbit = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const terbit = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(terbit).toContain(pemicu);
   });
 });

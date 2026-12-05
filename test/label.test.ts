@@ -15,18 +15,18 @@ import {
 const PDF_BODY = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 type App = ReturnType<typeof createTestApp>;
 
-async function upload(app: App, cookie: string, nama: string): Promise<string> {
+async function upload(app: App, cookie: string, title: string): Promise<string> {
   const form = new FormData();
-  form.append("nama", nama);
+  form.append("title", title);
   form.append("pdf", new File([PDF_BODY], "x.pdf", { type: "application/pdf" }));
-  await app.request("/studio/dokumen", {
+  await app.request("/studio/documents", {
     method: "POST",
     headers: { cookie, ...formHeaders },
     body: form,
   });
-  const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+  const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
   const rows = list.split('data-doc-id="').slice(1);
-  const row = rows.find((r) => r.includes(nama))!;
+  const row = rows.find((r) => r.includes(title))!;
   return row.slice(0, row.indexOf('"'));
 }
 
@@ -37,11 +37,11 @@ const post = (app: App, path: string, cookie: string, body?: Record<string, stri
     body: new URLSearchParams(body ?? {}).toString(),
   });
 
-/** Id label dari halaman /studio/label (lihat penanda data-label-id). */
-async function labelId(app: App, cookie: string, nama: string): Promise<string> {
-  const html = await (await app.request("/studio/label", { headers: { cookie } })).text();
+/** Id label dari halaman /studio/labels (lihat penanda data-label-id). */
+async function labelId(app: App, cookie: string, title: string): Promise<string> {
+  const html = await (await app.request("/studio/labels", { headers: { cookie } })).text();
   const potongan = html.split('data-label-id="').slice(1);
-  const cocok = potongan.find((p) => p.includes(`data-label-nama="${nama}"`));
+  const cocok = potongan.find((p) => p.includes(`data-label-title="${title}"`));
   expect(cocok).toBeTruthy();
   return cocok!.slice(0, cocok!.indexOf('"'));
 }
@@ -57,7 +57,7 @@ function cleanup(...ids: string[]) {
 }
 
 describe("Label — model", () => {
-  test("create: slug dari nama, duplikat (case-insensitive) ditolak", () => {
+  test("create: slug dari title, duplikat (case-insensitive) ditolak", () => {
     const db = createTestDb();
     const labels = new LabelModel(db);
 
@@ -94,16 +94,16 @@ describe("Label — model", () => {
 });
 
 describe("Label — halaman admin & penempelan", () => {
-  test("GET /studio/label: admin boleh, kontributor ditolak", async () => {
+  test("GET /studio/labels: admin boleh, contributor ditolak", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     const mhsCookie = await registerUser(app, "mahasiswa");
 
-    const ok = await app.request("/studio/label", { headers: { cookie: adminCookie } });
+    const ok = await app.request("/studio/labels", { headers: { cookie: adminCookie } });
     expect(ok.status).toBe(200);
     expect(await ok.text()).toContain("Daftar Label");
 
-    const denied = await app.request("/studio/label", { headers: { cookie: mhsCookie } });
+    const denied = await app.request("/studio/labels", { headers: { cookie: mhsCookie } });
     expect(denied.status).toBe(302);
     expect(denied.headers.get("location")).toBe("/studio");
   });
@@ -114,70 +114,70 @@ describe("Label — halaman admin & penempelan", () => {
     const mhsCookie = await registerUser(app, "mahasiswa");
 
     // Kontributor ditolak (redirect), label tidak dibuat
-    await post(app, "/studio/label", mhsCookie, { nama: "Dari Mahasiswa" });
-    const adminHtml = await (await app.request("/studio/label", { headers: { cookie: adminCookie } })).text();
+    await post(app, "/studio/labels", mhsCookie, { title: "Dari Mahasiswa" });
+    const adminHtml = await (await app.request("/studio/labels", { headers: { cookie: adminCookie } })).text();
     expect(adminHtml).not.toContain("Dari Mahasiswa");
 
     // Admin bisa membuat
-    await post(app, "/studio/label", adminCookie, { nama: "Profil Prodi" });
-    const html = await (await app.request("/studio/label", { headers: { cookie: adminCookie } })).text();
+    await post(app, "/studio/labels", adminCookie, { title: "Profil Prodi" });
+    const html = await (await app.request("/studio/labels", { headers: { cookie: adminCookie } })).text();
     expect(html).toContain("Profil Prodi");
     expect(html).toContain("?label=profil-prodi");
 
     // Duplikat ditolak
-    const dup = await post(app, "/studio/label", adminCookie, { nama: "profil prodi" });
-    const page = await app.request("/studio/label", {
+    const dup = await post(app, "/studio/labels", adminCookie, { title: "profil prodi" });
+    const page = await app.request("/studio/labels", {
       headers: { cookie: `${adminCookie.split(";")[0]}; ${cookieFrom(dup)}` },
     });
     expect(await page.text()).toContain("sudah ada");
 
     // Hapus
     const id = await labelId(app, adminCookie, "Profil Prodi");
-    await post(app, `/studio/label/${id}/delete`, adminCookie);
-    const after = await (await app.request("/studio/label", { headers: { cookie: adminCookie } })).text();
+    await post(app, `/studio/labels/${id}/delete`, adminCookie);
+    const after = await (await app.request("/studio/labels", { headers: { cookie: adminCookie } })).text();
     expect(after).not.toContain("Profil Prodi");
   });
 
-  test("menempelkan label ke dokumen lalu difilter di studio dan /jelajah", async () => {
+  test("menempelkan label ke dokumen lalu difilter di studio dan /explore", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const idA = await upload(app, cookie, "Majalah DM");
     const idB = await upload(app, cookie, "Majalah Internal");
 
-    await post(app, "/studio/label", cookie, { nama: "Profil Prodi" });
-    await post(app, "/studio/label", cookie, { nama: "Kegiatan Mahasiswa" });
+    await post(app, "/studio/labels", cookie, { title: "Profil Prodi" });
+    await post(app, "/studio/labels", cookie, { title: "Kegiatan Mahasiswa" });
     const lDm = await labelId(app, cookie, "Profil Prodi");
     const lInt = await labelId(app, cookie, "Kegiatan Mahasiswa");
 
-    await post(app, `/studio/dokumen/${idA}/label`, cookie, { label: lDm });
-    await post(app, `/studio/dokumen/${idB}/label`, cookie, { label: lInt });
+    await post(app, `/studio/documents/${idA}/labels`, cookie, { label: lDm });
+    await post(app, `/studio/documents/${idB}/labels`, cookie, { label: lInt });
 
     // Label tampil di daftar studio
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list).toContain("Profil Prodi");
     expect(list).toContain("Kegiatan Mahasiswa");
 
     // Filter di studio
     const filtered = await (
-      await app.request("/studio/dokumen?label=profil-prodi", { headers: { cookie } })
+      await app.request("/studio/documents?label=profil-prodi", { headers: { cookie } })
     ).text();
     expect(filtered).toContain(`data-doc-id="${idA}"`);
     expect(filtered).not.toContain(`data-doc-id="${idB}"`);
 
-    // Filter di /jelajah (publik)
-    const publik = await (await app.request("/jelajah?label=kegiatan-mahasiswa")).text();
+    // Filter di /explore (publik)
+    const publik = await (await app.request("/explore?label=kegiatan-mahasiswa")).text();
     expect(publik).toContain("Majalah Internal");
     expect(publik).not.toContain("Majalah DM");
     expect(publik).toContain("Profil Prodi"); // chip filter tetap tampil
 
     // Label tak dikenal tidak menyaring apa pun
-    const asal = await (await app.request("/jelajah?label=tidak-ada")).text();
+    const asal = await (await app.request("/explore?label=tidak-ada")).text();
     expect(asal).toContain("Majalah DM");
     expect(asal).toContain("Majalah Internal");
 
     // Bersih-bersih
     for (const id of [idA, idB]) {
-      await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+      await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
     }
     cleanup(idA, idB);
   });
@@ -187,43 +187,43 @@ describe("Label — halaman admin & penempelan", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie, "Majalah Arsip Label");
 
-    await post(app, "/studio/label", cookie, { nama: "Arsip Lama" });
+    await post(app, "/studio/labels", cookie, { title: "Arsip Lama" });
     const l = await labelId(app, cookie, "Arsip Lama");
-    await post(app, `/studio/dokumen/${id}/label`, cookie, { label: l });
-    await post(app, `/studio/dokumen/${id}/archive`, cookie);
+    await post(app, `/studio/documents/${id}/labels`, cookie, { label: l });
+    await post(app, `/studio/documents/${id}/archive`, cookie);
 
-    const publik = await (await app.request("/jelajah")).text();
+    const publik = await (await app.request("/explore")).text();
     expect(publik).not.toContain("Majalah Arsip Label");
     // Chip label hanya muncul kalau ada dokumen terbit yang memakainya
     expect(publik).not.toContain("Arsip Lama");
 
     const studio = await (
-      await app.request("/studio/dokumen?status=archived", { headers: { cookie } })
+      await app.request("/studio/documents?status=archived", { headers: { cookie } })
     ).text();
     expect(studio).toContain("Majalah Arsip Label");
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
     cleanup(id);
   });
 
-  test("kontributor tidak bisa memberi label dokumen milik orang lain", async () => {
+  test("contributor tidak bisa memberi label dokumen milik orang lain", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     const mhsCookie = await registerUser(app, "mahasiswa");
 
     const id = await upload(app, adminCookie, "Dokumen Internal");
-    await post(app, "/studio/label", adminCookie, { nama: "Kegiatan Mahasiswa" });
+    await post(app, "/studio/labels", adminCookie, { title: "Kegiatan Mahasiswa" });
     const l = await labelId(app, adminCookie, "Kegiatan Mahasiswa");
 
-    const res = await post(app, `/studio/dokumen/${id}/label`, mhsCookie, { label: l });
+    const res = await post(app, `/studio/documents/${id}/labels`, mhsCookie, { label: l });
     expect(res.status).toBe(302);
 
-    const page = await app.request("/studio/dokumen", {
+    const page = await app.request("/studio/documents", {
       headers: { cookie: `${mhsCookie.split(";")[0]}; ${cookieFrom(res)}` },
     });
     expect(await page.text()).toContain("tidak berhak");
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, adminCookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, adminCookie);
     cleanup(id);
   });
 
@@ -231,11 +231,11 @@ describe("Label — halaman admin & penempelan", () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const id = await upload(app, cookie, "Majalah Picker");
-    for (const nama of ["Profil Prodi", "Digital Marketing"]) {
-      await post(app, "/studio/label", cookie, { nama });
+    for (const title of ["Profil Prodi", "Digital Marketing"]) {
+      await post(app, "/studio/labels", cookie, { title });
     }
 
-    const html = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const html = await (await app.request("/studio/documents", { headers: { cookie } })).text();
 
     // Kolom pencarian label di dalam dialog
     expect(html).toContain("data-label-picker");
@@ -243,8 +243,8 @@ describe("Label — halaman admin & penempelan", () => {
     expect(html).toContain('placeholder="Cari label…"');
 
     // Daftar label bisa difilter (item membawa nama untuk pencarian klien)
-    expect(html).toContain('data-label-item data-nama="profil prodi"');
-    expect(html).toContain('data-label-item data-nama="digital marketing"');
+    expect(html).toContain('data-label-item data-title="profil prodi"');
+    expect(html).toContain('data-label-item data-title="digital marketing"');
 
     // Label terpilih tampil sebagai chip
     expect(html).toContain("data-label-chips");
@@ -257,7 +257,7 @@ describe("Label — halaman admin & penempelan", () => {
     expect(html).toContain("applyFilter");
     expect(html).toContain("renderChips");
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
     cleanup(id);
   });
 
