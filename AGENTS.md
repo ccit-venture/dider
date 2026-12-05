@@ -51,7 +51,7 @@ src/
 │   └── project.model.ts    #   projects (dokumen PDF: id, nama, pdf_path)
 ├── controllers/            # CONTROLLER — parse form → model → view/redirect
 │   ├── auth.controller.ts  #   /studio/login, /studio/register, /studio/logout
-│   ├── page.controller.ts  #   GET / (homepage), GET /baca/:id (reader flipbook)
+│   ├── page.controller.ts  #   GET / (homepage), GET /majalah/:slug (reader flipbook)
 │   └── project.controller.ts # /studio/dokumen* — upload PDF, list, hapus
 ├── middleware/
 │   ├── auth.middleware.ts  # getUserId / createSession / destroySession / requireAuth / redirectIfAuthenticated
@@ -93,12 +93,50 @@ test/                       # unit test
 - File disimpan `uploads/<uuid>.pdf` (folder di-gitignore; path dari env
   `UPLOAD_DIR`, default `uploads`). Metadata (nama, path) di tabel `projects`.
 - File di-serve via `serveStatic` `/uploads/*` (lihat `src/app.ts`).
-- Reader publik di `GET /baca/:id` → view `homepage/baca` memakai:
+- Reader publik di `GET /majalah/:slug` → view `homepage/baca` memakai:
   - `/vendor/pdfjs-dist/build/pdf.min.mjs` (ESM) + worker `pdf.worker.min.mjs`
-  - `/vendor/page-flip/dist/js/page-flip.browser.js` (global `St.StPageFlip`)
+  - `/vendor/page-flip/dist/js/page-flip.browser.js` (global `St.PageFlip`)
   - `/page-flip.css`
   Ketiga path vendor ini TIDAK boleh diubah — route `/vendor/*` menunjuk
   `./node_modules`.
+- Reader tampil **layar penuh** (`fixed inset-0`) dengan toolbar atas, drawer
+  thumbnail, dan navigasi bawah. Interaksi kuncinya:
+  - halaman diraster **bertahap** (`rasterize` + `pumpWindow`, jendela ±8
+    halaman, cache LRU `halaman@lebar`). JANGAN kembali meraster semua halaman
+    di awal — lambat dan boros memori untuk PDF besar.
+  - `layoutBook()` mengatur ukuran buku (fit lebar **dan** tinggi, × `zoom`)
+    dengan memutasi `flip.getSettings().maxWidth/minWidth`, lalu memusatkan
+    buku (sampul/halaman terakhir digeser `translateX` setengah halaman).
+  - nomor halaman disimpan di hash `#p=N` (`history.replaceState`) dan dibaca
+    saat init → tautan bisa dibagikan per halaman.
+  - `sharpenCanvas()` menskalakan backing store kanvas dengan
+    `devicePixelRatio` × zoom (library hanya memakai piksel CSS → buram di
+    retina).
+  - Zoom/pan TIDAK boleh mengubah layout (`maxWidth`/lebar blok): semuanya
+    lewat `applyZoom()` → `transform` pada `#flipbook-stage` (`panX/panY` +
+    `scale`), supaya mulus dan tidak re-flow kanvas. Resolusi kanvas & raster
+    halaman dipertajam tertunda (`scheduleResharpen`, ~150ms).
+  - `trackSlide()` menggeser buku mengikuti progres lipatan halaman
+    (`getFlippingProgress`) — sampul/halaman akhir tetap di tengah tanpa
+    melompat di akhir flip.
+  - `matchCanvasBackground()` memetakan putih latar kanvas ke warna panggung
+    agar sisi kosong sampul/halaman akhir tidak jadi kotak putih.
+- **Mobile (mayoritas pembaca)**: satu jari ditangani library (`useMouseEvents:
+  true`) → halaman bisa **ditarik-tahan mengikuti jari** dan swipe cepat
+  otomatis membalik. Lapisan kita hanya menambah: tap cepat (<240ms) untuk
+  navigasi zona, double-tap & pinch untuk zoom, pan satu jari saat di-zoom
+  (event sentuh di-`stopPropagation` di fase capture supaya library tidak
+  ikut melipat saat zoom).
+  - `userStop` di-patch: tap tanpa geser di layar sentuh TIDAK diteruskan ke
+    library (library membalik halaman untuk setiap tap, sehingga tap untuk
+    double-tap zoom ikut membalik). Tarik & swipe tetap ke library.
+  - `stopMove` di-patch agar ambang balik memakai jarak tarikan **30%** lebar
+    halaman (`dragDistance`); aturan bawaan menuntut tarikan selebar satu
+    halaman — tidak realistis di HP.
+  - JANGAN set `disableFlipByClick: true`: library akan menolak flip
+    programatik (tombol/swipe) yang titik asalnya bukan pojok buku.
+  - Jangan hapus `touch-none` / `overscroll-none` (memicu scroll &
+    pull-to-refresh browser saat menggeser halaman).
 - Hapus dokumen = hapus baris DB **dan** file (`unlinkSync(pdf_path)`).
 
 ### Form & Request

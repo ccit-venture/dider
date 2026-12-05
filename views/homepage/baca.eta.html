@@ -1,37 +1,101 @@
 <% layout("/layouts/homepage") %>
 <% it.title = it.dokumen.nama + " — Dider" %>
 
-<div class="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
-  <div class="flex flex-wrap items-start justify-between gap-4">
-    <div>
-      <a href="/" class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-navy-900 mb-2">
-        <i class="bx bx-arrow-back"></i> Kembali ke rak
-      </a>
-      <h1 class="text-2xl font-extrabold text-navy-900 leading-tight"><%= it.dokumen.nama %></h1>
-      <p class="text-sm text-slate-500 mt-1.5">
+<% /* Reader flipbook layar penuh (gaya pubhtml5): toolbar atas + drawer
+   thumbnail + navigasi bawah. Semua interaksi di browser (tanpa JSON API). */ %>
+<div id="reader" data-judul="<%= it.dokumen.nama %>"
+  class="fixed inset-x-0 top-0 z-40 flex h-[100dvh] select-none flex-col overscroll-none bg-slate-900 text-slate-100">
+
+  <header class="flex h-12 shrink-0 items-center gap-0.5 border-b border-white/10 bg-slate-900/95 px-1 backdrop-blur sm:h-14 sm:gap-1 sm:px-3">
+    <a href="/" class="rdr-btn" title="Kembali ke rak" aria-label="Kembali ke rak">
+      <i class="bx bx-arrow-back text-xl"></i>
+    </a>
+    <button id="btn-thumbs" type="button" class="rdr-btn" title="Daftar halaman (T)"
+      aria-label="Daftar halaman" aria-pressed="false">
+      <i class="bx bx-grid-alt text-xl"></i>
+    </button>
+
+    <div class="min-w-0 flex-1 px-1 sm:px-2">
+      <p class="truncate text-sm font-semibold text-white"><%= it.dokumen.nama %></p>
+      <p class="truncate text-[11px] text-slate-400">
         oleh <%= it.dokumen.uploader ?? "Anonim" %> · <%= it.formatTanggal(it.dokumen.created_at) %>
       </p>
     </div>
-    <a href="/uploads/<%= it.dokumen.pdf_path %>"
-      class="inline-flex items-center gap-2 border border-slate-300 text-navy-900 text-sm font-semibold px-4 py-2 rounded-lg hover:bg-slate-100">
-      <i class="bx bx-download"></i> Unduh PDF
+
+    <div class="hidden items-center gap-0.5 sm:flex">
+      <button id="btn-zoom-out" type="button" class="rdr-btn" title="Perkecil (−)" aria-label="Perkecil">
+        <i class="bx bx-minus text-lg"></i>
+      </button>
+      <button id="btn-zoom-reset" type="button" class="rdr-btn w-auto px-2 text-[11px] font-bold tabular-nums"
+        title="Kembalikan ke 100%" aria-label="Kembalikan zoom">
+        <span id="zoom-label">100%</span>
+      </button>
+      <button id="btn-zoom-in" type="button" class="rdr-btn" title="Perbesar (+)" aria-label="Perbesar">
+        <i class="bx bx-plus text-lg"></i>
+      </button>
+    </div>
+
+    <button id="btn-spread" type="button" class="rdr-btn hidden sm:inline-flex" title="Satu / dua halaman"
+      aria-pressed="false" aria-label="Mode satu atau dua halaman">
+      <i class="bx bx-book-open text-lg"></i>
+    </button>
+    <button id="btn-sound" type="button" class="rdr-btn rdr-btn--on" title="Suara kertas (S)" aria-pressed="true"
+      aria-label="Suara kertas">
+      <i id="sound-icon" class="bx bx-volume-full text-lg"></i>
+    </button>
+    <button id="btn-fullscreen" type="button" class="rdr-btn" title="Layar penuh (F)" aria-label="Layar penuh">
+      <i id="fullscreen-icon" class="bx bx-fullscreen text-lg"></i>
+    </button>
+    <button id="btn-share" type="button" class="rdr-btn" title="Bagikan tautan halaman" aria-label="Bagikan">
+      <i class="bx bx-share-alt text-lg"></i>
+    </button>
+    <a id="btn-download" href="/uploads/<%= it.dokumen.pdf_path %>" download class="rdr-btn hidden sm:inline-flex"
+      title="Unduh PDF" aria-label="Unduh PDF">
+      <i class="bx bx-download text-lg"></i>
     </a>
-  </div>
+  </header>
+
+  <main class="relative min-h-0 flex-1">
+    <aside id="thumbs"
+      class="absolute inset-y-0 left-0 z-30 w-36 -translate-x-full overflow-y-auto border-r border-white/10 bg-slate-950/95 p-2 transition-transform duration-300 sm:w-44"
+      aria-label="Daftar halaman">
+      <p class="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Halaman</p>
+      <div id="thumbs-list" class="space-y-2"></div>
+      <a href="/uploads/<%= it.dokumen.pdf_path %>" download
+        class="mt-3 flex items-center justify-center gap-1.5 rounded-lg border border-white/15 px-2 py-2 text-[11px] font-semibold text-slate-300 sm:hidden">
+        <i class="bx bx-download"></i> Unduh PDF
+      </a>
+    </aside>
+
+    <div id="flipbook-clip" class="flex h-full w-full touch-none items-center justify-center overflow-hidden">
+      <p id="reader-status" class="px-6 py-16 text-center text-sm text-slate-400">Memuat dokumen…</p>
+      <div id="flipbook-stage" class="h-max w-max">
+        <div id="flipbook" class="mx-auto"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="flex h-12 shrink-0 items-center gap-1 border-t border-white/10 bg-slate-900/95 px-1 sm:h-14 sm:gap-2 sm:px-4">
+    <button id="prev" type="button" class="rdr-btn" title="Sebelumnya" aria-label="Halaman sebelumnya">
+      <i class="bx bx-chevron-left text-2xl"></i>
+    </button>
+    <div class="flex items-center gap-1 text-xs">
+      <input id="page-input" type="number" min="1" value="1" inputmode="numeric" aria-label="Nomor halaman"
+        class="w-11 rounded-md border border-white/15 bg-slate-800 px-1 py-1 text-center text-xs font-bold tabular-nums text-white outline-none focus:border-gold-500" />
+      <span class="text-slate-500">/</span>
+      <span id="page-total" class="tabular-nums text-slate-400">–</span>
+    </div>
+    <button id="next" type="button" class="rdr-btn" title="Berikutnya" aria-label="Halaman berikutnya">
+      <i class="bx bx-chevron-right text-2xl"></i>
+    </button>
+    <input id="slider" type="range" min="1" max="1" value="1" aria-label="Geser halaman"
+      class="mx-1 h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/15 accent-gold-500" />
+    <span id="page-info" class="hidden shrink-0 text-xs font-medium tabular-nums text-slate-400 sm:block">–</span>
+  </footer>
 </div>
 
-<p id="reader-status" class="text-center text-slate-500 py-16">Memuat dokumen…</p>
-<div id="flipbook-clip" class="overflow-hidden w-full mt-8">
-  <div id="flipbook" class="mx-auto"></div>
-</div>
-
-<div class="mt-8 mb-10 flex items-center justify-center gap-4">
-  <button id="prev" class="inline-flex items-center gap-1.5 border border-slate-300 px-4 py-2.5 rounded-xl text-sm font-semibold text-navy-900 hover:bg-slate-100">
-    <i class="bx bx-chevron-left text-lg"></i> Sebelumnya
-  </button>
-  <span id="page-info" class="text-sm font-medium text-slate-500 min-w-32 text-center">-</span>
-  <button id="next" class="inline-flex items-center gap-1.5 bg-navy-900 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-navy-800">
-    Berikutnya <i class="bx bx-chevron-right text-lg"></i>
-  </button>
+<div id="toast"
+  class="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 translate-y-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-navy-900 opacity-0 shadow-xl transition duration-200">
 </div>
 
 <link rel="stylesheet" href="/page-flip.css" />
@@ -40,196 +104,1163 @@
   import * as pdfjsLib from "/vendor/pdfjs-dist/build/pdf.min.mjs";
   pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs-dist/build/pdf.worker.min.mjs";
 
-  const statusEl = document.getElementById("reader-status");
+  const readerEl = document.getElementById("reader");
   const clipEl = document.getElementById("flipbook-clip");
-  const flipbookEl = document.getElementById("flipbook");
+  const stageEl = document.getElementById("flipbook-stage");
+  const statusEl = document.getElementById("reader-status");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
   const pageInfo = document.getElementById("page-info");
+  const pageInput = document.getElementById("page-input");
+  const pageTotal = document.getElementById("page-total");
+  const slider = document.getElementById("slider");
+  const thumbsEl = document.getElementById("thumbs");
+  const thumbsList = document.getElementById("thumbs-list");
+  const btnThumbs = document.getElementById("btn-thumbs");
+  const btnZoomIn = document.getElementById("btn-zoom-in");
+  const btnZoomOut = document.getElementById("btn-zoom-out");
+  const btnZoomReset = document.getElementById("btn-zoom-reset");
+  const zoomLabel = document.getElementById("zoom-label");
+  const btnSpread = document.getElementById("btn-spread");
+  const btnSound = document.getElementById("btn-sound");
+  const soundIcon = document.getElementById("sound-icon");
+  const btnFullscreen = document.getElementById("btn-fullscreen");
+  const fullscreenIcon = document.getElementById("fullscreen-icon");
+  const btnShare = document.getElementById("btn-share");
+  const toastEl = document.getElementById("toast");
+  const docTitle = readerEl.dataset.judul || document.title;
 
-  (async () => {
+  // ---------------------------------------------------------------- state
+  let flipbookEl = document.getElementById("flipbook");
+  let flip = null;
+  let pdf = null;
+  let total = 0;
+  let ratio = 0.707; // lebar/tinggi halaman (dari halaman 1)
+  let zoom = 1;
+  let panX = 0; // geser tampilan saat zoom (px, transform CSS)
+  let panY = 0;
+  let resharpenTimer = 0;
+  let rasterTimer = 0;
+  let pendingSharpRaster = false;
+  let renderWidth = 900; // lebar raster awal per halaman (px)
+  let forceSingle = false; // paksa mode satu halaman
+  let soundOn = localStorage.getItem("dider:sound") !== "off";
+  let loadToken = 0;
+  let activeThumb = -1;
+  let statusHidden = false;
+
+  const ZOOM_MIN = 1;
+  const ZOOM_MAX = 2.5;
+  const ZOOM_STEP = 0.25;
+  // Layar sentuh pakai animasi lebih pendek supaya terasa responsif.
+  const isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+  const FLIP_MS = isTouch ? 520 : 800;
+  const LOAD_WINDOW = isTouch ? 5 : 8; // halaman di kiri/kanan yang di-raster
+  const THUMB_WIDTH = isTouch ? 150 : 200;
+
+  // Halaman yang belum siap di-raster: src-nya sebuah blob kosong yang gagal
+  // dimuat, sehingga library menampilkan spinner (ImagePage.draw → drawLoader).
+  const PENDING = URL.createObjectURL(new Blob([], { type: "image/png" }));
+
+  /** Cache dataURL per "halaman@lebar" + eviksi sederhana (LRU) agar hemat memori. */
+  const rasterCache = new Map();
+  const CACHE_LIMIT = 40;
+
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+  // ------------------------------------------------------- raster PDF → JPEG
+  // pdf.js tidak suka render paralel pada satu dokumen; serialkan lewat antrean.
+  let queue = Promise.resolve();
+  const serial = (fn) => {
+    const run = queue.then(fn, fn);
+    queue = run.catch(() => {});
+    return run;
+  };
+
+  function rasterize(index, width) {
+    const key = index + "@" + width;
+    const cached = rasterCache.get(key);
+    if (cached) return Promise.resolve(cached);
+
+    return serial(async () => {
+      const hit = rasterCache.get(key);
+      if (hit) return hit;
+      const page = await pdf.getPage(index + 1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: width / base.width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      const url = canvas.toDataURL("image/jpeg", 0.9);
+      // kanvas besar tidak lagi dipakai → lepas agar GC cepat jalan
+      canvas.width = canvas.height = 0;
+      if (rasterCache.size >= CACHE_LIMIT) {
+        const oldest = rasterCache.keys().next().value;
+        if (oldest !== undefined) rasterCache.delete(oldest);
+      }
+      rasterCache.set(key, url);
+      return url;
+    });
+  }
+
+  // -------------------------------------------------------- ukuran & layout
+  function availSize() {
+    return {
+      w: Math.max(240, clipEl.clientWidth - 16),
+      h: Math.max(240, clipEl.clientHeight - 16),
+    };
+  }
+
+  /** Jumlah halaman yang ditampilkan berdampingan (1 = portrait, 2 = spread). */
+  function decideSpread() {
+    if (forceSingle) return 1;
+    const { w } = availSize();
+    return w / 2 >= 260 ? 2 : 1;
+  }
+
+  /** Lebar satu halaman agar pas di layar (tanpa zoom). */
+  function fitPageWidth() {
+    const { w, h } = availSize();
+    const pages = decideSpread();
+    return Math.max(150, Math.min(w / pages, h * ratio));
+  }
+
+  /**
+   * Lebar blok buku = jumlah halaman × lebar halaman, lalu hitung ulang bounds
+   * library. `maxWidth`/`minWidth` di setting dipakai untuk memaksa orientation.
+   */
+  const layoutBook = () => {
+    if (!flip) return;
+    const { h } = availSize();
+    const spread = decideSpread();
+    // Ukuran buku selalu ukuran "pas layar". Zoom TIDAK mengubah layout —
+    // dilakukan lewat transform CSS (GPU) supaya mulus tanpa re-flow kanvas.
+    const pageW = Math.round(fitPageWidth());
+    const setting = flip.getSettings();
+    setting.maxWidth = pageW;
+    setting.minWidth = spread === 1 ? pageW : Math.min(pageW, 200);
+    setting.maxHeight = h;
+    setting.minHeight = 120;
+
+    // Library memasang minWidth/maxWidth inline saat konstruksi — netralkan
+    // supaya ukuran buku sepenuhnya diatur di sini (mobile tidak overflow).
+    flipbookEl.style.minWidth = "0px";
+    flipbookEl.style.maxWidth = "none";
+    flipbookEl.style.width = spread * pageW + "px";
+    flip.getUI().update();
+    sharpenCanvas();
+
+    // Sampul & halaman terakhir hanya 1 halaman → geser setengah halaman agar
+    // halaman itu yang berada di tengah layar.
+    const boundsPageW = flip.getBoundsRect().pageWidth;
+    const isPortrait = flip.getOrientation() === "portrait";
+    flipbookEl.style.width = (isPortrait ? boundsPageW : 2 * boundsPageW) + "px";
+    applyOffset(bookOffset(currentSpread(), boundsPageW, isPortrait));
+    applyZoom(false);
+  };
+
+  /**
+   * Pergeseran blok buku: 0 untuk spread dua halaman, ±setengah halaman untuk
+   * spread tunggal (sampul di sisi kanan, halaman terakhir di sisi kiri).
+   */
+  function bookOffset(spreadPages, pageW, isPortrait) {
+    if (isPortrait || !spreadPages || spreadPages.length !== 2) {
+      if (isPortrait) return 0;
+      if (!spreadPages || spreadPages.length !== 1) return 0;
+    }
+    if (spreadPages[0] === 0) return -pageW / 2;
+    if (spreadPages[0] === flip.getPageCount() - 1) return pageW / 2;
+    return 0;
+  }
+
+  /** Terapkan posisi geseran buku secara langsung (tanpa animasi CSS). */
+  function applyOffset(x) {
+    const value = Math.abs(x) < 0.5 ? 0 : x;
+    flipbookEl.style.transition = "none";
+    flipbookEl.style.transform = value === 0 ? "none" : "translateX(" + value + "px)";
+  }
+
+  /**
+   * Pertajam kanvas di layar HiDPI: backing store kanvas = ukuran CSS × dpr.
+   * Library menghitung kanvas dalam piksel CSS, sehingga di layar retina hasilnya
+   * buram. Transform di-skala agar semua koordinat tetap dalam satuan CSS.
+   */
+  function sharpenCanvas() {
+    const canvas = flipbookEl.querySelector("canvas");
+    if (!canvas) return;
+    // Saat di-zoom, kanvas diperbesar (dpr × zoom) agar tetap tajam walau
+    // elemennya hanya di-scale oleh CSS.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, zoom);
+    const cssW = canvas.clientWidth;
+    const cssH = canvas.clientHeight;
+    if (!cssW || !cssH) return;
+    const deviceW = Math.round(cssW * dpr);
+    const deviceH = Math.round(cssH * dpr);
+    if (canvas.width === deviceW && canvas.height === deviceH) return;
+    canvas.width = deviceW;
+    canvas.height = deviceH;
+    canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /**
+   * Zoom + pan memakai transform CSS (GPU) pada blok panggung, bukan mengubah
+   * ukuran layout: hasilnya mulus (bisa di-transition) dan tidak memicu
+   * hitung ulang kanvas tiap langkah pinch.
+   */
+  function visiblePageSize() {
+    if (!flip) return { w: 1, h: 1 };
+    const rect = flip.getBoundsRect();
+    const portrait = flip.getOrientation() === "portrait";
+    return { w: portrait ? rect.pageWidth : rect.width, h: rect.height };
+  }
+
+  function clampPan() {
+    const { w, h } = visiblePageSize();
+    const maxX = Math.max(0, (w * zoom - clipEl.clientWidth) / 2);
+    const maxY = Math.max(0, (h * zoom - clipEl.clientHeight) / 2);
+    panX = clamp(panX, -maxX, maxX);
+    panY = clamp(panY, -maxY, maxY);
+  }
+
+  function applyZoom(animate) {
+    if (!flip) return;
+    clampPan();
+    const active = zoom > 1.001 || Math.abs(panX) > 0.5 || Math.abs(panY) > 0.5;
+    stageEl.style.transition = animate
+      ? "transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1)"
+      : "none";
+    stageEl.style.transform = active
+      ? "translate(" + panX + "px, " + panY + "px) scale(" + zoom + ")"
+      : "none";
+    scheduleResharpen();
+  }
+
+  /** Resolusi kanvas & raster halaman dipertajam setelah gesture zoom selesai. */
+  function scheduleResharpen() {
+    clearTimeout(resharpenTimer);
+    resharpenTimer = setTimeout(() => {
+      sharpenCanvas();
+      pendingSharpRaster = true;
+      scheduleSharpRaster();
+    }, 150);
+  }
+
+  function scheduleSharpRaster() {
+    clearTimeout(rasterTimer);
+    rasterTimer = setTimeout(async () => {
+      if (!flip || !pendingSharpRaster) return;
+      pendingSharpRaster = false;
+      const width = targetRasterWidth();
+      for (const index of currentSpread()) {
+        const page = flip.getPage(index);
+        const img = page && page.image;
+        if (!img) continue;
+        try {
+          img.src = await rasterize(index, width);
+          img.dataset.dider = "loaded";
+        } catch {
+          // biarkan resolusi lama
+        }
+      }
+    }, 200);
+  }
+
+  /** Lebar raster yang dibutuhkan untuk tampilan saat ini (ikut zoom). */
+  function targetRasterWidth() {
+    const { w } = visiblePageSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return Math.round(clamp(w * dpr * Math.max(1, zoom), 720, 2000));
+  }
+
+  // ------------------------------------------------------------ spread aktif
+  const currentSpread = () => {
+    if (!flip) return [];
     try {
-      const pdf = await pdfjsLib
-      .getDocument({ url: "/uploads/<%= it.dokumen.pdf_path %>" })
-      .promise;
-      const first = await pdf.getPage(1);
-      const base = first.getViewport({ scale: 1 });
-      const TARGET_W = 640;
-      const scale = TARGET_W / base.width;
-      const H = Math.round(base.height * scale);
+      const pages = flip.getPageCollection();
+      const spreads = pages.getSpread();
+      return spreads[pages.getCurrentSpreadIndex()] || [];
+    } catch {
+      return [];
+    }
+  };
 
-      const images = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const viewport = page.getViewport({ scale });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext("2d");
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        images.push(canvas.toDataURL("image/jpeg", 0.92));
+  /**
+   * Spread tujuan saat halaman sedang dibalik (dipakai untuk menggeser buku
+   * selagi flip berjalan, seperti viewer majalah komersial).
+   */
+  function predictedSpread() {
+    try {
+      const calc = flip.getFlipController().getCalculation();
+      if (!calc) return null;
+      const direction = calc.getDirection();
+      const forward = direction === 0 || direction === "forward";
+      const backward = direction === 1 || direction === "back";
+      if (!forward && !backward) return null;
+      const pages = flip.getPageCollection();
+      const spreads = pages.getSpread();
+      return spreads[pages.getCurrentSpreadIndex() + (forward ? 1 : -1)] || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Geseran buku mengikuti progres lipatan halaman, frame demi frame.
+   * Jadi sampul (1 halaman) → spread ganda tidak "melompat" saat halaman
+   * selesai dibalik: buku meluncur perlahan bersamaan dengan halaman ditarik,
+   * dan otomatis kembali kalau tarikan dibatalkan.
+   */
+  let slide = null;
+  function trackSlide() {
+    requestAnimationFrame(trackSlide);
+    if (!flip) {
+      slide = null;
+      return;
+    }
+    const state = flip.getState();
+    if (state !== "user_fold" && state !== "flipping") {
+      // Interaksi selesai (halaman berbalik atau tarikan dibatalkan) → kunci
+      // posisi buku ke offset yang seharusnya.
+      if (slide) {
+        slide = null;
+        applyOffset(
+          bookOffset(currentSpread(), flip.getBoundsRect().pageWidth, flip.getOrientation() === "portrait")
+        );
+      }
+      return;
+    }
+    const calc = flip.getFlipController().getCalculation();
+    if (!calc) return;
+    const pageW = flip.getBoundsRect().pageWidth;
+    const isPortrait = flip.getOrientation() === "portrait";
+    if (!slide) {
+      const target = predictedSpread();
+      if (!target) return;
+      slide = {
+        from: bookOffset(currentSpread(), pageW, isPortrait),
+        to: bookOffset(target, pageW, isPortrait),
+      };
+    }
+    const progress = clamp(calc.getFlippingProgress(), 0, 100) / 100;
+    const x = slide.from + (slide.to - slide.from) * progress;
+    flipbookEl.style.transition = "none";
+    flipbookEl.style.transform = Math.abs(x) < 0.5 ? "none" : "translateX(" + x + "px)";
+  }
+
+  // ------------------------------------------------- pemuat halaman bertahap
+  /** Muat halaman ke-i (kalau belum) lalu pasang hasil raster ke ImagePage. */
+  async function ensurePage(index) {
+    const instance = flip;
+    if (!instance || index < 0 || index >= total) return;
+    const page = instance.getPage(index);
+    const img = page && page.image;
+    if (!img || img.dataset.dider === "loaded" || img.dataset.dider === "loading") return;
+    img.dataset.dider = "loading";
+    try {
+      const url = await rasterize(index, renderWidth);
+      if (flip !== instance) return; // flipbook dibangun ulang → biarkan instance baru
+      img.src = url; // onload milik library menandai halaman siap digambar
+      img.dataset.dider = "loaded";
+    } catch {
+      img.dataset.dider = "";
+      return;
+    }
+    if (!statusHidden && index === instance.getCurrentPageIndex()) hideStatus();
+  }
+
+  function unloadPage(index) {
+    if (!flip) return;
+    const page = flip.getPage(index);
+    const img = page && page.image;
+    if (!img || img.dataset.dider !== "loaded") return;
+    page.isLoad = false; // kembali ke mode spinner
+    img.dataset.dider = "pending";
+    img.src = PENDING;
+  }
+
+  /** Jendela raster: halaman di sekitar halaman aktif didahulukan, yang jauh dilepas. */
+  async function pumpWindow() {
+    if (!flip) return;
+    const current = flip.getCurrentPageIndex();
+    const token = ++loadToken;
+
+    for (let i = 0; i < total; i++) {
+      if (Math.abs(i - current) > LOAD_WINDOW + 2) unloadPage(i);
+    }
+
+    const order = [];
+    for (let d = 0; d <= LOAD_WINDOW; d++) {
+      if (current + d < total) order.push(current + d);
+      if (current - d >= 0 && d > 0) order.push(current - d);
+    }
+    for (const index of order) {
+      if (token !== loadToken) return;
+      await ensurePage(index);
+    }
+  }
+
+  function hideStatus() {
+    statusHidden = true;
+    statusEl.style.display = "none";
+  }
+
+  // --------------------------------------------------------------- UI sync
+  function syncUi() {
+    if (!flip) return;
+    const index = flip.getCurrentPageIndex();
+    const spread = currentSpread();
+    const label =
+      spread.length === 2 ? spread[0] + 1 + "–" + (spread[1] + 1) : String(index + 1);
+
+    pageInfo.textContent = label + " / " + total;
+    pageInput.value = String(index + 1);
+    slider.value = String(index + 1);
+
+    if (activeThumb !== index) {
+      const prevThumb = thumbsList.querySelector('[data-active="true"]');
+      if (prevThumb) {
+        prevThumb.dataset.active = "false";
+        prevThumb.classList.remove("border-gold-500");
+        prevThumb.classList.add("border-transparent");
+      }
+      const nextThumb = thumbsList.querySelector('[data-page="' + index + '"]');
+      if (nextThumb) {
+        nextThumb.dataset.active = "true";
+        nextThumb.classList.remove("border-transparent");
+        nextThumb.classList.add("border-gold-500");
+        nextThumb.scrollIntoView({ block: "nearest" });
+      }
+      activeThumb = index;
+    }
+  }
+
+  function toast(message) {
+    toastEl.textContent = message;
+    toastEl.classList.remove("opacity-0", "translate-y-2");
+    toastEl.classList.add("opacity-100", "translate-y-0");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => {
+      toastEl.classList.add("opacity-0", "translate-y-2");
+      toastEl.classList.remove("opacity-100", "translate-y-0");
+    }, 2200);
+  }
+
+  /** Nomor halaman disimpan di hash (#p=N) seperti pubhtml5 → bisa dibagikan. */
+  function syncHash() {
+    if (!flip) return;
+    const page = flip.getCurrentPageIndex() + 1;
+    if (location.hash !== "#p=" + page) {
+      history.replaceState(null, "", "#p=" + page);
+    }
+  }
+
+  function initialPage() {
+    const hash = /p=(\d+)/.exec(location.hash);
+    const query = new URLSearchParams(location.search).get("page");
+    const number = Number(hash ? hash[1] : query || 1);
+    if (!Number.isFinite(number) || number < 1) return 0;
+    return clamp(Math.round(number), 1, Math.max(1, total)) - 1;
+  }
+
+  function gotoPage(index) {
+    if (!flip || total === 0) return;
+    flip.turnToPage(clamp(index, 0, total - 1));
+    syncUi();
+    syncHash();
+    pumpWindow();
+  }
+
+  // -------------------------------------------------------------- suara kertas
+  let audioCtx = null;
+  const playFlipSound = () => {
+    if (!soundOn) return;
+    try {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const dur = 0.18;
+      const buffer = audioCtx.createBuffer(
+        1,
+        Math.ceil(audioCtx.sampleRate * dur),
+        audioCtx.sampleRate
+      );
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length;
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2) * (0.5 + 0.5 * Math.sin(Math.PI * t));
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1400, audioCtx.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(350, audioCtx.currentTime + dur);
+      filter.Q.value = 0.8;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.4, audioCtx.currentTime + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+    } catch {
+      // audio tidak didukung — abaikan
+    }
+  };
+
+  // --------------------------------------------------------- bangun flipbook
+
+  function destroyFlip() {
+    slide = null;
+    if (!flip) return;
+    try {
+      flip.destroy(); // melepas listener + menghapus elemen blok dari DOM
+    } catch {
+      // sudah dibersihkan
+    }
+    flip = null;
+  }
+
+  /**
+   * Library mengisi seluruh kanvas dengan putih sebelum menggambar halaman.
+   * Kanvas selalu selebar 2 halaman, sedangkan sampul & halaman terakhir hanya
+   * memakai satu sisi → separuhnya jadi kotak putih besar yang ikut terlihat.
+   * Perbaikan: warna putih murni untuk latar kanvas diganti warna panggung,
+   * sehingga sisi kosong melebur dengan latar gelap (halaman tetap di tengah,
+   * dan saat animasi balik pun tidak ada kilatan putih).
+   */
+  function matchCanvasBackground() {
+    const canvas = flipbookEl.querySelector("canvas");
+    if (!canvas || canvas.dataset.diderBg === "1") return;
+    const stage = getComputedStyle(readerEl).backgroundColor || "#0f172a";
+    const ctx = canvas.getContext("2d");
+    const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ctx), "fillStyle");
+    if (!descriptor || !descriptor.set || !descriptor.get) return;
+    Object.defineProperty(ctx, "fillStyle", {
+      configurable: true,
+      get() {
+        return descriptor.get.call(this);
+      },
+      set(value) {
+        const empty = value === "white" || value === "#ffffff" || value === "#fff";
+        descriptor.set.call(this, empty ? stage : value);
+      },
+    });
+    canvas.dataset.diderBg = "1";
+  }
+
+  /** Buat (atau buat ulang) instance PageFlip pada halaman awal tertentu. */
+  function buildFlip(startPage) {
+    destroyFlip();
+
+    if (!flipbookEl.isConnected) {
+      flipbookEl = document.createElement("div");
+      flipbookEl.id = "flipbook";
+      flipbookEl.className = "mx-auto";
+      stageEl.appendChild(flipbookEl);
+    }
+
+    // Semua halaman masuk sebagai "belum siap" lalu diisi bertahap oleh
+    // pumpWindow() — halaman yang belum siap menampilkan spinner dari library.
+    const images = new Array(total).fill(PENDING);
+
+    const FlipBook = St.PageFlip;
+    flip = new FlipBook(flipbookEl, {
+      width: Math.round(1000 * ratio),
+      height: 1000,
+      minWidth: 200,
+      maxWidth: 1200,
+      minHeight: 120,
+      maxHeight: 1600,
+      size: "stretch",
+      showCover: true,
+      // Satu jari ditangani library di semua perangkat: halaman bisa
+      // ditarik-tahan (mengikuti jari) dan swipe cepat otomatis membalik.
+      // showPageCorners tetap hanya untuk mouse (hover pojok).
+      useMouseEvents: true,
+      showPageCorners: !isTouch,
+      // WAJIB false: kalau true, library menolak flip programatik (tombol /
+      // swipe) yang titik asalnya tidak persis di pojok buku.
+      disableFlipByClick: false,
+      mobileScrollSupport: false,
+      clickEventForward: true,
+      usePortrait: true,
+      startPage,
+      flippingTime: FLIP_MS,
+      maxShadowOpacity: 0.7,
+      // Swipe pendek di HP lebih aman ambangnya lebih besar.
+      swipeDistance: isTouch ? 40 : 30,
+    });
+
+    flip.loadFromImages(images);
+    const instance = flip;
+
+    // Library menentukan arah lipatan dengan aturan yang salah di mode portrait
+    // (selalu BACK, karena rect.width == pageWidth), sehingga halaman tidak bisa
+    // ditarik MAJU di HP. Ganti dengan aturan titik tengah — sama seperti yang
+    // sudah dipakai library sendiri di mode landscape.
+    // Ambang balik bawaan library: halaman harus ditarik melewati punggung buku
+    // (selebar satu halaman penuh) — terlalu jauh di layar HP. Untuk sentuhan,
+    // pakai jarak tarikan yang kita ukur sendiri (30% lebar halaman). Mouse di
+    // desktop tetap memakai aturan bawaan.
+    // Tap di layar sentuh JANGAN membalik halaman lewat library: semua tap
+    // diurus lapisan kita (navigasi zona / double-tap zoom). Kalau tidak,
+    // tap yang dipakai untuk zoom ikut membalik halaman (bug di HP).
+    // Tarik (isUserMove) dan swipe tetap ditangani library.
+    const originalUserStop = instance.userStop.bind(instance);
+    instance.userStop = function (pos, isSwipe) {
+      const tapOnTouch = isTouch && !isSwipe && !this.isUserMove;
+      if (tapOnTouch) {
+        this.isUserTouch = false; // tap → bukan urusan library
+        return;
+      }
+      return originalUserStop(pos, isSwipe);
+    };
+
+    const controller = instance.getFlipController();
+    controller.stopMove = function () {
+      if (this.calc === null) return;
+      const pos = this.calc.getPosition();
+      const rect = this.render.getRect();
+      const y = this.calc.getCorner() === 1 ? rect.height : 0; // 1 = FlipCorner.BOTTOM
+      const turn =
+        dragDistance !== null ? dragDistance >= rect.pageWidth * 0.3 : pos.x <= 0;
+      dragDistance = null;
+      this.animateFlippingTo(pos, { x: turn ? -rect.pageWidth : rect.pageWidth, y }, turn);
+    };
+
+
+    // Bayangan punggung buku bawaan terlalu tebal → ganti versi tipis & halus
+    instance.getRender().drawBookShadow = function () {
+      const t = this.getRect();
+      this.ctx.save();
+      this.ctx.beginPath();
+      const e = Math.max(10, t.width / 60);
+      this.ctx.rect(t.left, t.top, t.width, t.height);
+      const center = { x: t.left + t.width / 2 - e / 2, y: 0 };
+      this.ctx.translate(center.x, center.y);
+      const gradient = this.ctx.createLinearGradient(0, 0, e, 0);
+      gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
+      gradient.addColorStop(0.5, "rgba(0, 0, 0, 0.28)");
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      this.ctx.clip();
+      this.ctx.fillStyle = gradient;
+      this.ctx.fillRect(0, 0, e, 2 * t.height);
+      this.ctx.restore();
+    };
+
+    flip.on("init", () => {
+      if (flip !== instance) return;
+      matchCanvasBackground();
+      layoutBook();
+      syncUi();
+      syncHash();
+      pumpWindow();
+    });
+
+    // Event "flip" terpicu untuk drag, scroll, maupun tombol — dan tidak
+    // terpicu saat tarikan halaman batal (snap-back).
+    flip.on("flip", () => {
+      if (flip !== instance) return;
+      syncUi();
+      syncHash();
+      // Cukup betulkan geseran buku — jangan hitung ulang ukuran penuh
+      // (getUI().update() meresize kanvas) supaya balik halaman tetap mulus.
+      applyOffset(bookOffset(currentSpread(), flip.getBoundsRect().pageWidth, flip.getOrientation() === "portrait"));
+      applyZoom(false);
+      playFlipSound();
+      pumpWindow();
+    });
+
+    layoutBook();
+  }
+
+  // ------------------------------------------------------------- thumbnails
+  function buildThumbs() {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          observer.unobserve(entry.target);
+          const index = Number(entry.target.dataset.page);
+          rasterize(index, THUMB_WIDTH)
+            .then((url) => {
+              const img = entry.target.querySelector("img");
+              if (img) img.src = url;
+            })
+            .catch(() => {});
+        }
+      },
+      { root: thumbsEl, rootMargin: "300px" }
+    );
+
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < total; i++) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.page = String(i);
+      button.dataset.active = "false";
+      button.className =
+        "rdr-thumb border-transparent";
+      button.innerHTML =
+        '<img alt="" class="block w-full bg-slate-800 object-cover" />' +
+        '<span class="mt-1 block text-center text-[11px] font-semibold tabular-nums text-slate-400">' +
+        (i + 1) +
+        "</span>";
+      button.addEventListener("click", () => {
+        gotoPage(i);
+        if (window.innerWidth < 640) toggleThumbs(false);
+      });
+      observer.observe(button);
+      fragment.appendChild(button);
+    }
+    thumbsList.appendChild(fragment);
+  }
+
+  function toggleThumbs(force) {
+    const open = force !== undefined ? force : thumbsEl.classList.contains("-translate-x-full");
+    thumbsEl.classList.toggle("-translate-x-full", !open);
+    btnThumbs.classList.toggle("rdr-btn--on", open);
+    btnThumbs.setAttribute("aria-pressed", String(open));
+    if (open) syncUi();
+  }
+
+  // ------------------------------------------------------------------- zoom
+  /** Zoom ke sebuah titik layar (default: tengah area baca). */
+  function zoomToPoint(clientX, clientY, target, animate = true) {
+    const value = clamp(Math.round(target / ZOOM_STEP) * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
+    if (Math.abs(value - zoom) < 0.0001) {
+      if (!animate) return;
+      // sudah di level itu → tetap rapikan posisi
+    }
+    const rect = clipEl.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    // koordinat titik tap relatif pusat halaman (satuan tanpa zoom)
+    const localX = (clientX - centerX - panX) / zoom;
+    const localY = (clientY - centerY - panY) / zoom;
+
+    zoom = value;
+    zoomLabel.textContent = Math.round(zoom * 100) + "%";
+    btnZoomOut.disabled = zoom <= ZOOM_MIN + 0.001;
+    btnZoomIn.disabled = zoom >= ZOOM_MAX - 0.001;
+
+    if (zoom <= 1.001) {
+      panX = 0;
+      panY = 0;
+    } else {
+      panX = -localX * zoom;
+      panY = -localY * zoom;
+    }
+    applyZoom(animate);
+  }
+
+  /** Zoom di sekitar tengah area baca (tombol / keyboard). */
+  function setZoom(next, animate = true) {
+    const rect = clipEl.getBoundingClientRect();
+    zoomToPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, next, animate);
+  }
+
+  // ------------------------------------------------------------- kontrol lain
+  function toggleSound() {
+    soundOn = !soundOn;
+    localStorage.setItem("dider:sound", soundOn ? "on" : "off");
+    soundIcon.className = "bx text-lg " + (soundOn ? "bx-volume-full" : "bx-volume-mute");
+    btnSound.classList.toggle("rdr-btn--on", soundOn);
+    btnSound.setAttribute("aria-pressed", String(soundOn));
+    if (soundOn) playFlipSound();
+  }
+
+  function toggleSpread() {
+    const current = flip ? flip.getCurrentPageIndex() : 0;
+    forceSingle = !forceSingle;
+    btnSpread.classList.toggle("rdr-btn--on", forceSingle);
+    btnSpread.setAttribute("aria-pressed", String(forceSingle));
+    btnSpread.title = forceSingle ? "Mode dua halaman" : "Mode satu halaman";
+    buildFlip(current);
+    syncUi();
+    pumpWindow();
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await readerEl.requestFullscreen();
+      }
+    } catch {
+      toast("Layar penuh tidak didukung browser ini");
+    }
+  }
+
+  async function sharePage() {
+    syncHash();
+    const url = location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: docTitle, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast("Tautan halaman disalin");
+    } catch {
+      toast("Salin manual: " + url);
+    }
+  }
+
+  // ------------------------------------------------------------------ events
+  const prevAction = () => {
+    if (!flip) return;
+    flip.flipPrev();
+    syncUi();
+  };
+  const nextAction = () => {
+    if (!flip) return;
+    flip.flipNext();
+    syncUi();
+  };
+
+  prevBtn.addEventListener("click", prevAction);
+  nextBtn.addEventListener("click", nextAction);
+  btnZoomIn.addEventListener("click", () => setZoom(zoom + ZOOM_STEP));
+  btnZoomOut.addEventListener("click", () => setZoom(zoom - ZOOM_STEP));
+  btnZoomReset.addEventListener("click", () => setZoom(1));
+  btnSpread.addEventListener("click", toggleSpread);
+  btnSound.addEventListener("click", toggleSound);
+  btnFullscreen.addEventListener("click", toggleFullscreen);
+  btnShare.addEventListener("click", sharePage);
+  btnThumbs.addEventListener("click", () => toggleThumbs());
+
+  document.addEventListener("fullscreenchange", () => {
+    fullscreenIcon.className =
+      "bx text-lg " + (document.fullscreenElement ? "bx-exit-fullscreen" : "bx-fullscreen");
+    requestAnimationFrame(() => {
+      layoutBook();
+      syncUi();
+    });
+  });
+
+  pageInput.addEventListener("change", () => {
+    const number = Number(pageInput.value);
+    if (!Number.isFinite(number)) return;
+    gotoPage(number - 1);
+  });
+  pageInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      pageInput.blur();
+      gotoPage(Number(pageInput.value) - 1);
+    }
+  });
+
+  slider.addEventListener("input", () => {
+    if (!flip) return;
+    flip.turnToPage(Number(slider.value) - 1);
+    syncUi();
+    syncHash();
+    pumpWindow();
+  });
+
+  // ------------------------------------------------- gestur layar sentuh
+  // Satu jari DIBIARKAN ke library: halaman bisa ditarik-tahan (mengikuti jari)
+  // dan swipe cepat otomatis pindah halaman. Lapisan kita hanya menambahkan:
+  //  • double-tap → zoom masuk (di titik tap) / zoom keluar, ala viewer dokumen HP
+  //  • pinch dua jari → zoom
+  //  • geser satu jari → pan saat sedang di-zoom
+  // Saat zoom/pinch, event sentuh dihentikan (capture) supaya library tidak ikut
+  // melipat halaman.
+  const TAP_MAX_MS = 800; // tap (tanpa geser) dianggap tap sampai 800ms
+  const DOUBLE_TAP_MS = 300; // jeda maksimum antar tap untuk double-tap zoom
+  let gesture = null;
+  let dragDistance = null; // jarak tarikan (px) untuk ambang balik halaman
+  let lastTapAt = 0;
+  let tapTimer = 0;
+  let tapCooldownUntil = 0;
+
+  const touchDistance = (touches) =>
+    Math.hypot(
+      touches[0].clientX - touches[1].clientX,
+      touches[0].clientY - touches[1].clientY
+    );
+
+  /**
+   * Tap di layar sentuh:
+   *  • dua tap dalam 300ms → zoom masuk (200% di titik tap) / keluar (100%)
+   *  • satu tap → navigasi zona kiri/kanan (ditunda supaya tap kedua sempat
+   *    terdeteksi sebagai double-tap)
+   *  • saat sedang zoom, tap tunggal tidak melakukan apa-apa supaya pan
+   *    tidak tidak sengaja mengecilkan halaman
+   */
+  function registerTap(clientX, clientY) {
+    const now = Date.now();
+    if (now < tapCooldownUntil) return; // abaikan tap beruntun setelah zoom
+
+    const isDouble = now - lastTapAt < DOUBLE_TAP_MS;
+    lastTapAt = now;
+    clearTimeout(tapTimer);
+
+    if (isDouble) {
+      tapCooldownUntil = now + 450;
+      if (zoom > 1.001) setZoom(1);
+      else zoomToPoint(clientX, clientY, 2);
+      return;
+    }
+
+    if (zoom > 1.001) return; // sedang zoom: tap tunggal diabaikan
+
+    tapTimer = setTimeout(() => {
+      if (!thumbsEl.classList.contains("-translate-x-full")) {
+        toggleThumbs(false);
+        return;
+      }
+      const ratio = clientX / Math.max(1, window.innerWidth);
+      if (ratio < 0.3) prevAction();
+      else if (ratio > 0.7) nextAction();
+    }, DOUBLE_TAP_MS);
+  }
+
+  // Pan dengan mouse saat di-zoom (sekaligus mencegah library melipat halaman).
+  clipEl.addEventListener(
+    "mousedown",
+    (e) => {
+      if (zoom <= 1.001) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const start = { x: e.clientX, y: e.clientY, panX, panY };
+      const move = (ev) => {
+        panX = start.panX + (ev.clientX - start.x);
+        panY = start.panY + (ev.clientY - start.y);
+        applyZoom(false);
+      };
+      const up = () => {
+        window.removeEventListener("mousemove", move);
+        window.removeEventListener("mouseup", up);
+      };
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+    },
+    { capture: true }
+  );
+
+  clipEl.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length >= 2) {
+        e.stopPropagation();
+        gesture = { mode: "pinch", distance: touchDistance(e.touches), zoom };
+        return;
+      }
+      const touch = e.touches[0];
+      if (zoom > 1.001) {
+        // Sedang zoom: satu jari untuk pan, library tidak boleh melipat halaman.
+        e.stopPropagation();
+        gesture = {
+          mode: "pan",
+          x: touch.clientX,
+          y: touch.clientY,
+          time: Date.now(),
+          panX,
+          panY,
+        };
+        return;
+      }
+      dragDistance = null;
+      gesture = { mode: "tap", x: touch.clientX, y: touch.clientY, time: Date.now(), moved: false };
+    },
+    { passive: true, capture: true }
+  );
+
+  clipEl.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!gesture) return;
+
+      if (gesture.mode === "tap") {
+        const touch = e.touches[0];
+        if (
+          touch &&
+          (Math.abs(touch.clientX - gesture.x) > 12 || Math.abs(touch.clientY - gesture.y) > 12)
+        ) {
+          gesture.moved = true; // ditarik → biarkan library yang melipat halaman
+        }
+        return;
       }
 
-      const FlipBook = St.PageFlip;
-      const flip = new FlipBook(flipbookEl, {
-        width: TARGET_W,
-        height: H,
-        minWidth: 280,
-        maxWidth: TARGET_W,
-        size: "stretch",
-        showCover: true,
-        mobileScrollSupport: true,
-        clickEventForward: true,
-        usePortrait: true,
-      });
+      e.preventDefault();
+      e.stopPropagation();
 
-      flip.loadFromImages(images);
+      if (gesture.mode === "pinch") {
+        if (e.touches.length < 2) return;
+        setZoom((gesture.zoom * touchDistance(e.touches)) / gesture.distance, false);
+        return;
+      }
 
-      // Spread aktif (1 = halaman tunggal, 2 = spread ganda)
-      const currentSpread = () =>
-        flip.pages.getSpread()[flip.pages.currentSpreadIndex] || [];
+      const touch = e.touches[0];
+      if (!touch) return;
+      panX = gesture.panX + (touch.clientX - gesture.x);
+      panY = gesture.panY + (touch.clientY - gesture.y);
+      applyZoom(false);
+    },
+    { passive: false, capture: true }
+  );
 
-      // Nomor halaman: spread ganda → "Halaman 2–3", tunggal → "Halaman 1"
-      const updateInfo = () => {
-        const spread = currentSpread();
-        if (spread.length === 2) {
-          pageInfo.textContent = `Halaman ${spread[0] + 1}–${spread[1] + 1} / ${pdf.numPages}`;
-        } else if (spread.length === 1) {
-          pageInfo.textContent = `Halaman ${spread[0] + 1} / ${pdf.numPages}`;
-        }
-      };
+  clipEl.addEventListener(
+    "touchend",
+    (e) => {
+      const current = gesture;
+      gesture = null;
+      if (!current) return;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const elapsed = Date.now() - current.time;
 
-      // Shadow punggung buku bawaan terlalu tebal → ganti versi tipis & halus
-      flip.render.drawBookShadow = function () {
-        const t = this.getRect();
-        this.ctx.save();
-        this.ctx.beginPath();
-        const e = Math.max(10, t.width / 60); // ~16px untuk buku 992
-        this.ctx.rect(t.left, t.top, t.width, t.height);
-        const i = { x: t.left + t.width / 2 - e / 2, y: 0 };
-        this.ctx.translate(i.x, i.y);
-        const s = this.ctx.createLinearGradient(0, 0, e, 0);
-        s.addColorStop(0, "rgba(0, 0, 0, 0)");
-        s.addColorStop(0.5, "rgba(0, 0, 0, 0.28)");
-        s.addColorStop(1, "rgba(0, 0, 0, 0)");
-        this.ctx.clip();
-        this.ctx.fillStyle = s;
-        this.ctx.fillRect(0, 0, e, 2 * t.height);
-        this.ctx.restore();
-      };
+      const isTap =
+        elapsed < TAP_MAX_MS &&
+        Math.abs(touch.clientX - current.x) < 10 &&
+        Math.abs(touch.clientY - current.y) < 10;
 
-      // Tata letak buku: blok dibuat PERSIS selebar buku (2 x pageWidth) lalu
-      // dipusatkan dengan mx-auto. Dulu lebar blok dibekukan sebesar kontainer,
-      // sehingga saat buku lebih sempit dari kontainer (pageWidth dibatasi
-      // maxWidth) buku tidak berada di tengah layar.
-      const layoutBook = () => {
-        // 1) Beri tahu library lebar maksimum yang tersedia → hitung pageWidth.
-        flipbookEl.style.width = "100%";
-        flip.getUI().update();
-        const pageW = flip.getBoundsRect().pageWidth;
-        const isPortrait = flip.render.getOrientation() === "portrait";
+      if (current.mode === "pan") {
+        // Saat zoom: tap dua kali → kembali 100%. Tap tunggal diabaikan.
+        if (isTap) registerTap(touch.clientX, touch.clientY);
+        return;
+      }
+      if (current.mode !== "tap") return;
+      // Tarikan (bukan tap): simpan jaraknya untuk ambang balik halaman.
+      if (current.moved) {
+        dragDistance = Math.abs(touch.clientX - current.x);
+        return;
+      }
+      if (!isTap) return;
+      registerTap(touch.clientX, touch.clientY);
+    },
+    { passive: true, capture: true }
+  );
 
-        // 2) Kunci blok selebar buku supaya buku mengisi blok & terpusat.
-        flipbookEl.style.width = (isPortrait ? pageW : 2 * pageW) + "px";
-        flip.getUI().update();
+  // Scroll mouse: maju (scroll bawah) / mundur (scroll atas). Saat di-zoom,
+  // scroll dibiarkan native agar halaman bisa di-pan.
+  let wheelCooldown = false;
+  clipEl.addEventListener(
+    "wheel",
+    (e) => {
+      if (zoom > 1.001) {
+        // Saat zoom: roda mouse dipakai untuk pan.
+        e.preventDefault();
+        panX -= e.deltaX;
+        panY -= e.deltaY;
+        applyZoom(false);
+        return;
+      }
+      e.preventDefault();
+      if (wheelCooldown) return;
+      if (!flip || flip.getState() !== "read") return;
+      if (Math.abs(e.deltaY) < 10) return;
+      if (e.deltaY > 0) flip.flipNext();
+      else flip.flipPrev();
+      wheelCooldown = true;
+      setTimeout(() => (wheelCooldown = false), 350);
+    },
+    { passive: false }
+  );
 
-        // 3) Sampul & halaman terakhir hanya 1 halaman → geser setengah halaman
-        //    agar halaman itu yang berada di tengah layar.
-        const spread = currentSpread();
-        const single = spread.length === 1 && !isPortrait;
-        if (!single) {
-          flipbookEl.style.transform = "none";
-          return;
-        }
-        const isLast = spread[0] === flip.pages.getPageCount() - 1;
-        flipbookEl.style.transform = isLast
-          ? `translateX(${pageW / 2}px)`
-          : `translateX(${-pageW / 2}px)`;
-      };
+  // Keyboard: panah/PgUp/PgDn, Home/End, +/- zoom, F layar penuh, S suara, T daftar.
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    switch (e.key) {
+      case "ArrowRight":
+      case "PageDown":
+        e.preventDefault();
+        nextAction();
+        break;
+      case "ArrowLeft":
+      case "PageUp":
+        e.preventDefault();
+        prevAction();
+        break;
+      case "Home":
+        e.preventDefault();
+        gotoPage(0);
+        break;
+      case "End":
+        e.preventDefault();
+        gotoPage(total - 1);
+        break;
+      case "+":
+      case "=":
+        setZoom(zoom + ZOOM_STEP);
+        break;
+      case "-":
+        setZoom(zoom - ZOOM_STEP);
+        break;
+      case "f":
+      case "F":
+        toggleFullscreen();
+        break;
+      case "s":
+      case "S":
+        toggleSound();
+        break;
+      case "t":
+      case "T":
+        toggleThumbs();
+        break;
+      case "Escape":
+        toggleThumbs(false);
+        break;
+      default:
+        break;
+    }
+  });
 
-      // Ikut menyesuaikan saat jendela di-resize / rotasi layar.
-      window.addEventListener("resize", () => layoutBook());
+  // Resize / rotasi layar: hitung ulang ukuran buku (debounce ~120ms).
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      layoutBook();
+      syncUi();
+    }, 120);
+  });
 
-      statusEl.style.display = "none";
-      flip.on("init", () => {
-        updateInfo();
-        layoutBook();
-      });
+  // --------------------------------------------------------------- start up
+  (async () => {
+    try {
+      pdf = await pdfjsLib.getDocument({ url: "/uploads/<%= it.dokumen.pdf_path %>" }).promise;
+      total = pdf.numPages;
 
-      // Suara kertas saat halaman dibuka (disintesis Web Audio API — tanpa file)
-      let audioCtx = null;
-      const playFlipSound = () => {
-        try {
-          if (!audioCtx) {
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          }
-          if (audioCtx.state === "suspended") audioCtx.resume();
-          const dur = 0.18;
-          const buffer = audioCtx.createBuffer(
-            1,
-            Math.ceil(audioCtx.sampleRate * dur),
-            audioCtx.sampleRate
-          );
-          const data = buffer.getChannelData(0);
-          for (let i = 0; i < data.length; i++) {
-            const t = i / data.length;
-            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2) * (0.5 + 0.5 * Math.sin(Math.PI * t));
-          }
-          const src = audioCtx.createBufferSource();
-          src.buffer = buffer;
-          const filter = audioCtx.createBiquadFilter();
-          filter.type = "bandpass";
-          filter.frequency.setValueAtTime(1400, audioCtx.currentTime);
-          filter.frequency.exponentialRampToValueAtTime(350, audioCtx.currentTime + dur);
-          filter.Q.value = 0.8;
-          const gain = audioCtx.createGain();
-          gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.4, audioCtx.currentTime + 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
-          src.connect(filter);
-          filter.connect(gain);
-          gain.connect(audioCtx.destination);
-          src.start();
-        } catch {
-          // audio tidak didukung — abaikan
-        }
-      };
-      // Suara kertas dipicu saat halaman benar-benar ganti (event "flip").
-      // Event ini terpicu untuk drag, scroll, tombol — dan snap-back
-      // (ditarik tanpa ganti halaman) tidak memicunya.
-      flip.on("flip", () => {
-        updateInfo();
-        layoutBook();
-        playFlipSound();
-      });
+      const first = await pdf.getPage(1);
+      const viewport = first.getViewport({ scale: 1 });
+      ratio = viewport.width / viewport.height;
 
-      // Scroll mouse: maju (scroll bawah) / mundur (scroll atas)
-      let wheelCooldown = false;
-      clipEl.addEventListener(
-        "wheel",
-        (e) => {
-          e.preventDefault();
-          if (wheelCooldown) return;
-          if (flip.flipController.getState() !== "read") return;
-          if (Math.abs(e.deltaY) < 10) return;
-          if (e.deltaY > 0) flip.flipNext();
-          else flip.flipPrev();
-          wheelCooldown = true;
-          setTimeout(() => (wheelCooldown = false), 350);
-        },
-        { passive: false }
-      );
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      renderWidth = Math.round(clamp(fitPageWidth() * Math.max(dpr, 1.5), 720, 1700));
 
-      prevBtn.addEventListener("click", () => {
-        flip.flipPrev();
-        updateInfo();
-      });
-      nextBtn.addEventListener("click", () => {
-        flip.flipNext();
-        updateInfo();
-      });
+      pageTotal.textContent = String(total);
+      pageInput.max = String(total);
+      slider.max = String(total);
+      btnZoomOut.disabled = true;
+      btnSpread.title = "Mode satu halaman";
+
+      if (total === 0) {
+        statusEl.textContent = "Dokumen tidak memiliki halaman.";
+        return;
+      }
+      if (!soundOn) {
+        soundIcon.className = "bx bx-volume-mute text-lg";
+        btnSound.classList.remove("rdr-btn--on");
+        btnSound.setAttribute("aria-pressed", "false");
+      }
+
+      buildThumbs();
+      buildFlip(initialPage());
+      pumpWindow();
+      requestAnimationFrame(trackSlide);
     } catch (err) {
-      statusEl.textContent = "Gagal memuat dokumen: " + (err?.message || err);
+      statusEl.textContent = "Gagal memuat dokumen: " + (err && err.message ? err.message : err);
     }
   })();
 </script>

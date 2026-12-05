@@ -3,6 +3,22 @@
 @source "../../views/**/*.eta.html";
 @source "../../public/**/*.js";
 
+/* Komponen kecil berulang di reader flipbook (toolbar gelap). */
+@layer components {
+  /* Target sentuh 44px di layar kecil (rekomendasi aksesibilitas mobile). */
+  .rdr-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent sm:h-9 sm:w-9;
+  }
+
+  .rdr-btn--on {
+    @apply bg-white/10 text-gold-400;
+  }
+
+  .rdr-thumb {
+    @apply block w-full cursor-pointer rounded-md border-2 p-0 text-left transition hover:border-white/30;
+  }
+}
+
 /* Palet Dider "Navy Kampus + Emas UI" (Opsi A). */
 @theme {
   --color-navy-50: #eef4fa;
