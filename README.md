@@ -63,7 +63,7 @@ dider/
 │   │   └── project.model.ts    #   projects: list/listShelf/listTrashed, create, incrementViews, softDelete, restore, delete
 │   ├── controllers/            # CONTROLLER — form POST → model → view/redirect
 │   │   ├── auth.controller.ts  #   /studio/login, /studio/register, /studio/logout
-│   │   ├── page.controller.ts  #   GET / (rak buku), GET /baca/:id (reader, +views)
+│   │   ├── page.controller.ts  #   GET / (rak buku), GET /majalah/:slug (reader, +views)
 │   │   └── project.controller.ts # /studio/dokumen* — upload, list, trash, restore, hapus
 │   ├── middleware/
 │   │   ├── auth.middleware.ts  # session helpers + requireAuth + guest
@@ -102,7 +102,8 @@ Build CSS produksi: `bun run build:css` — hasilnya `public/style.css`.
 |--------|------|-------------|------|
 | GET | `/` | `homepage/index` — rak buku (`?rak=latest\|popular`) | - |
 | GET | `/health` | health check | - |
-| GET | `/baca/:id` | `homepage/baca` — reader flipbook; menambah `views` | - |
+| GET | `/majalah/:slug` | `homepage/baca` — reader flipbook; menambah `views` | - |
+| GET | `/baca/:id` | 301 → `/majalah/:slug` (URL lama) | - |
 | GET | `/studio/login` | `admin/auth/login` | guest |
 | POST | `/studio/login` | login → `/studio/dokumen` | guest |
 | GET | `/studio/register` | `admin/auth/register` | guest |
@@ -120,6 +121,66 @@ Semua mutasi via form POST (PRG). Upload divalidasi: hanya `application/pdf`
 (atau ekstensi `.pdf`), maksimal **50MB**, disimpan sebagai
 `uploads/<uuid>.pdf`. Session berlaku 7 hari (`SESSION_TTL_DAYS`) dan session
 kedaluwarsa dibersihkan saat login baru dibuat.
+
+---
+
+## Reader flipbook (`views/homepage/baca.eta.html`)
+
+Halaman baca tampil **layar penuh** (overlay gelap) dengan chrome sendiri,
+mirip viewer majalah digital seperti pubhtml5. Semua logika di browser —
+pdf.js meraster halaman, StPageFlip menjalankan animasi balik halaman.
+
+- **Toolbar atas:** kembali ke rak, daftar halaman, zoom −/+/reset, mode
+  satu/dua halaman, suara kertas, layar penuh, bagikan tautan, unduh PDF.
+- **Drawer thumbnail:** grid semua halaman (raster 200px, dimuat malas lewat
+  `IntersectionObserver`), klik untuk lompat, halaman aktif disorot emas.
+- **Navigasi bawah:** tombol prev/next, input nomor halaman, slider, label
+  rentang halaman (`4–5 / 12`).
+- **Deep link:** nomor halaman disimpan di hash (`/majalah/<slug>#p=7`) dan
+  dibaca saat halaman dibuka, jadi tautan bisa dibagikan per halaman.
+- **Pemuatan bertahap:** halaman tidak lagi diraster semua di awal. Hanya
+  jendela ±8 halaman di sekitar halaman aktif yang dimuat (`pumpWindow`),
+  sisanya menampilkan spinner bawaan library; hasil raster disimpan sebagai
+  cache LRU (`halaman@lebar`).
+- **Resolusi & retina:** raster mengikuti ukuran layar (720–1700px), dan
+  backing store kanvas diskalakan `devicePixelRatio` (`sharpenCanvas`).
+- **Keyboard:** ←/→, PgUp/PgDn, Home/End, `+`/`-` zoom, `F` layar penuh,
+  `S` suara, `T` daftar halaman, `Esc` tutup drawer.
+- **Zoom** 100–250% memakai transform CSS (GPU) pada blok buku, bukan
+  mengubah ukuran layout — jadi bisa dianimasikan dan tidak patah-patah saat
+  pinch. Pan dilakukan dengan menggeser (drag) atau roda mouse, dan resolusi
+  kanvas + raster halaman dipertajam otomatis ~150ms setelah gesture selesai
+  (`scheduleResharpen`), sehingga hasil zoom tetap tajam.
+- **Mobile / layar sentuh** (mayoritas pembaca):
+  - tata letak satu halaman potret, tinggi pakai `100dvh` (tidak terpotong
+    address bar browser HP), `overscroll-none` supaya tidak memicu
+    pull-to-refresh saat menggeser halaman;
+  - **tarik-tahan**: halaman mengikuti jari (lipatan sungguhan, sama seperti
+    di desktop). Ambang jadi lebih ramah — tarikan **30% lebar halaman**
+    sudah membalik (bawaan library: harus sampai punggung buku / selebar
+    satu halaman penuh), dan tarikan lebih pendek otomatis kembali;
+  - **swipe cepat** kiri/kanan juga membalik halaman (bawaan library, ambang
+    40px di layar sentuh);
+  - **tap** di sisi kiri/kanan (30%) = mundur/maju — semua tap di layar
+    sentuh diurus lapisan kita, library tidak membalik halaman karena tap
+    (kalau tidak, tap untuk zoom ikut membalik halaman);
+  - **double-tap** = zoom masuk ke titik tap (200%); saat sedang zoom,
+    double-tap = kembali 100% dan **tap tunggal diabaikan** supaya pan tidak
+    tidak sengaja mengecilkan halaman; **pinch dua jari** juga zoom, satu
+    jari = pan;
+  - animasi flip dipersingkat (520ms) di layar sentuh;
+  - target sentuh 44px, tombol sekunder (zoom, mode halaman, unduh) hanya
+    tampil di desktop; unduh PDF tersedia di drawer thumbnail;
+- **Geseran buku sinkron flip:** kanvas buku 2 halaman, sedangkan sampul &
+  halaman terakhir hanya 1 halaman, jadi blok buku digeser setengah halaman.
+  Geseran itu diikat ke progres lipatan halaman (`trackSlide` +
+  `getFlippingProgress`) — buku meluncur perlahan saat halaman ditarik dan
+  kembali sendiri kalau tarikan dibatalkan, bukan melompat di akhir flip.
+- **Sisi kosong tanpa kotak putih:** library mengisi seluruh kanvas dengan
+  putih; putih itu dipetakan ke warna latar (`matchCanvasBackground`) agar
+  sisi kosong sampul/halaman akhir melebur dengan latar gelap.
+- **Mobile:** otomatis mode satu halaman, drawer menimpa konten, buku
+  menyesuaikan lebar/tinggi layar.
 
 ---
 
