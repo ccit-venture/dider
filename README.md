@@ -26,7 +26,7 @@ terpisah. PDF disimpan di `uploads/` dan dibaca via **pdf.js** + **StPageFlip**.
 ```mermaid
 flowchart LR
     Browser["Browser<br/>form POST · Tailwind + vanilla JS"]
-    Web["Hono Web Routes<br/>/ · /studio/* · /baca/:id"]
+    Web["Hono Web Routes<br/>/ · /studio/* · /read/:slug"]
     Ctrl["Controllers<br/>auth · page · project"]
     Model["Models<br/>user · session · project"]
     View["Eta Views<br/>views/ · layouts + partials"]
@@ -63,8 +63,8 @@ dider/
 │   │   └── project.model.ts    #   projects: list/listShelf/listTrashed, create, incrementViews, softDelete, restore, delete
 │   ├── controllers/            # CONTROLLER — form POST → model → view/redirect
 │   │   ├── auth.controller.ts  #   /studio/login, /studio/register, /studio/logout
-│   │   ├── page.controller.ts  #   GET / (rak buku), GET /majalah/:slug (reader, +views)
-│   │   └── project.controller.ts # /studio/dokumen* — upload, list, trash, restore, hapus
+│   │   ├── page.controller.ts  #   GET / (homepage), GET /read/:slug (reader, +views)
+│   │   └── project.controller.ts # /studio/documents* — upload, list, trash, restore, hapus
 │   ├── middleware/
 │   │   ├── auth.middleware.ts  # session helpers + requireAuth + guest
 │   │   └── locals.middleware.ts # inject user login + flash ke context
@@ -73,8 +73,8 @@ dider/
 ├── views/                      # VIEW — template Eta (Blade/EJS-like)
 │   ├── layouts/                #   layout admin & homepage
 │   ├── partials/               #   navbar + error list
-│   ├── admin/                  #   tampilan admin (auth + dokumen)
-│   └── homepage/               #   tampilan depan user (index + baca)
+│   ├── studio/                 #   tampilan studio (auth, documents, labels, accounts)
+│   └── homepage/               #   tampilan publik (index, explore, read)
 ├── public/                     # aset statis (style.css Tailwind, page-flip.css)
 ├── uploads/                    # file PDF hasil upload (di-gitignore)
 ├── supabase/migrations/        # skema SQL versi Supabase (opsional)
@@ -102,20 +102,27 @@ Build CSS produksi: `bun run build:css` — hasilnya `public/style.css`.
 |--------|------|-------------|------|
 | GET | `/` | `homepage/index` — rak buku (`?rak=latest\|popular`) | - |
 | GET | `/health` | health check | - |
-| GET | `/majalah/:slug` | `homepage/baca` — reader flipbook; menambah `views` | - |
-| GET | `/baca/:id` | 301 → `/majalah/:slug` (URL lama) | - |
+| GET | `/explore` | `homepage/explore` — daftar publik (`?q=`, `?sort=`, `?label=`) | - |
+| GET | `/read/:slug` | `homepage/read` — reader flipbook; menambah `views` | - |
+| GET | `/old-read/:id` | 301 → `/read/:slug` (URL lama) | - |
 | GET | `/studio/login` | `admin/auth/login` | guest |
-| POST | `/studio/login` | login → `/studio/dokumen` | guest |
+| POST | `/studio/login` | login → `/studio/documents` | guest |
 | GET | `/studio/register` | `admin/auth/register` | guest |
-| POST | `/studio/register` | buat user → `/studio/dokumen` | guest |
+| POST | `/studio/register` | buat user → `/studio/documents` | guest |
 | POST | `/studio/logout` | logout → `/` | ✓ |
-| GET | `/studio/dokumen` | `admin/dokumen/index` — list + form upload | ✓ |
-| POST | `/studio/dokumen` | upload PDF (multipart) | ✓ |
-| POST | `/studio/dokumen/:id/delete` | soft delete → trash (file tetap) | ✓ |
-| GET | `/studio/dokumen/trash` | `admin/dokumen/trash` — daftar di trash | ✓ |
-| POST | `/studio/dokumen/:id/restore` | pulihkan dari trash | ✓ |
-| POST | `/studio/dokumen/:id/hard-delete` | hapus permanen (hanya dari trash) | ✓ |
-| POST | `/studio/dokumen/:id/trash-and-delete` | hapus permanen langsung dari daftar | ✓ |
+| GET | `/studio/documents` | `studio/documents/index` — list + upload | ✓ |
+| GET | `/studio/posts` | `studio/documents/index` — semua dokumen (admin) | ✓ |
+| GET | `/studio/labels` | `studio/labels/index` — kelola label (admin) | ✓ |
+| GET | `/studio/accounts` | `studio/accounts/index` — kelola akun (admin) | ✓ |
+| POST | `/studio/documents` | upload PDF (multipart, field `title` + `pdf`) | ✓ |
+| POST | `/studio/documents/:id/delete` | soft delete → trash (file tetap) | ✓ |
+| POST | `/studio/documents/:id/archive` | arsipkan (sembunyi dari publik) | ✓ |
+| POST | `/studio/documents/:id/publish` | terbitkan lagi dari arsip | ✓ |
+| POST | `/studio/documents/:id/labels` | tempel/lepas label dokumen | ✓ |
+| GET | `/studio/documents/trash` | `studio/documents/trash` — daftar di trash | ✓ |
+| POST | `/studio/documents/:id/restore` | pulihkan dari trash | ✓ |
+| POST | `/studio/documents/:id/hard-delete` | hapus permanen (hanya dari trash) | ✓ |
+| POST | `/studio/documents/:id/trash-and-delete` | hapus permanen langsung dari daftar | ✓ |
 
 Semua mutasi via form POST (PRG). Upload divalidasi: hanya `application/pdf`
 (atau ekstensi `.pdf`), maksimal **50MB**, disimpan sebagai
@@ -124,7 +131,7 @@ kedaluwarsa dibersihkan saat login baru dibuat.
 
 ---
 
-## Reader flipbook (`views/homepage/baca.eta.html`)
+## Reader flipbook (`views/homepage/read.eta.html`)
 
 Halaman baca tampil **layar penuh** (overlay gelap) dengan chrome sendiri,
 mirip viewer majalah digital seperti pubhtml5. Semua logika di browser —
@@ -136,7 +143,7 @@ pdf.js meraster halaman, StPageFlip menjalankan animasi balik halaman.
   `IntersectionObserver`), klik untuk lompat, halaman aktif disorot emas.
 - **Navigasi bawah:** tombol prev/next, input nomor halaman, slider, label
   rentang halaman (`4–5 / 12`).
-- **Deep link:** nomor halaman disimpan di hash (`/majalah/<slug>#p=7`) dan
+- **Deep link:** nomor halaman disimpan di hash (`/read/<slug>#p=7`) dan
   dibaca saat halaman dibuka, jadi tautan bisa dibagikan per halaman.
 - **Pemuatan bertahap:** halaman tidak lagi diraster semua di awal. Hanya
   jendela ±8 halaman di sekitar halaman aktif yang dimuat (`pumpWindow`),
@@ -197,7 +204,7 @@ tidak menyentuh `data/app.db`. Cakupan saat ini:
 |---|---|
 | `test/session.model.test.ts` | create/find/delete session, TTL 7 hari |
 | `test/user.model.test.ts` | register, verifyPassword, tanpa bocor hash |
-| `test/project.model.test.ts` | CRUD dokumen, rak latest/popular, views, soft delete, trash, restore |
+| `test/project.model.test.ts` | CRUD dokumen, urutan latest/popular, views, soft delete, trash, restore |
 | `test/web.test.ts` | render view, auth flow, upload PDF (valid/invalid), reader, rak buku, soft delete/trash/restore/hard delete, flash |
 
 CI otomatis menjalankan `bun test` + `bun run build:css` di setiap push/PR ke

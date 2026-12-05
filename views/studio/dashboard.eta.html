@@ -6,7 +6,7 @@
   <div class="bg-white border border-slate-200 rounded-xl p-5 border-t-4 border-t-navy-900">
     <p class="text-sm text-slate-500 flex items-center gap-2"><i class="bx bx-file-blank text-lg text-navy-700"></i>Terbit</p>
     <p class="text-4xl font-extrabold text-navy-900 leading-tight mt-1.5"><%= it.stats.published %></p>
-    <a href="/studio/dokumen" class="text-sm text-navy-700 hover:text-navy-900">Kelola dokumen →</a>
+    <a href="/studio/documents" class="text-sm text-navy-700 hover:text-navy-900">Kelola dokumen →</a>
   </div>
   <div class="bg-white border border-slate-200 rounded-xl p-5 border-t-4 border-t-gold-500">
     <p class="text-sm text-slate-500 flex items-center gap-2"><i class="bx bx-show text-lg text-navy-700"></i>Total Dibaca</p>
@@ -16,12 +16,12 @@
   <div class="bg-white border border-slate-200 rounded-xl p-5 border-t-4 border-t-slate-400">
     <p class="text-sm text-slate-500 flex items-center gap-2"><i class="bx bx-archive text-lg text-navy-700"></i>Arsip</p>
     <p class="text-4xl font-extrabold text-navy-900 leading-tight mt-1.5"><%= it.stats.archived %></p>
-    <a href="/studio/dokumen?status=archived" class="text-sm text-navy-700 hover:text-navy-900">Lihat arsip →</a>
+    <a href="/studio/documents?status=archived" class="text-sm text-navy-700 hover:text-navy-900">Lihat arsip →</a>
   </div>
   <div class="bg-white border border-slate-200 rounded-xl p-5 border-t-4 border-t-slate-300">
     <p class="text-sm text-slate-500 flex items-center gap-2"><i class="bx bx-trash text-lg text-navy-700"></i>Trash</p>
     <p class="text-4xl font-extrabold text-navy-900 leading-tight mt-1.5"><%= it.stats.trashed %></p>
-    <a href="/studio/dokumen/trash" class="text-sm text-navy-700 hover:text-navy-900">Lihat trash →</a>
+    <a href="/studio/documents/trash" class="text-sm text-navy-700 hover:text-navy-900">Lihat trash →</a>
   </div>
 </div>
 
@@ -33,24 +33,24 @@
       <button type="button" onclick="document.getElementById('upload-modal').showModal()"
         class="bg-gold-500 text-navy-950 text-sm font-semibold px-4 py-2 rounded-lg hover:bg-gold-600"><i class="bx bx-plus"></i> Upload</button>
     </div>
-    <% if (it.terbaru.length === 0) { %>
+    <% if (it.recent.length === 0) { %>
       <p class="px-6 py-14 text-center text-slate-500 text-sm">Belum ada dokumen. Upload PDF pertama kamu lewat tombol di atas!</p>
     <% } else { %>
       <ul class="divide-y divide-slate-100">
-        <% it.terbaru.forEach(function (d) { %>
+        <% it.recent.forEach(function (d) { %>
           <li class="px-6 py-4 flex items-center gap-4 hover:bg-slate-50/70">
             <span class="bg-navy-50 text-navy-700 rounded-lg w-10 h-10 grid place-items-center shrink-0">
               <i class="bx bx-file text-xl"></i>
             </span>
             <div class="min-w-0 flex-1">
-              <p class="font-semibold truncate"><%= d.nama %>
+              <p class="font-semibold truncate"><%= d.title %>
                 <% if (d.missing) { %>
                   <span class="ml-2 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">File hilang — upload ulang</span>
                 <% } %>
               </p>
-              <p class="text-xs text-slate-400 mt-0.5"><%= d.views %>× dibaca · Diperbarui <%= it.formatTanggal(d.updated_at) %></p>
+              <p class="text-xs text-slate-400 mt-0.5"><%= d.views %>× dibaca · Diperbarui <%= it.formatDate(d.updated_at) %></p>
             </div>
-            <a href="/majalah/<%= d.slug %>" target="_blank" rel="noopener"
+            <a href="/read/<%= d.slug %>" target="_blank" rel="noopener"
               class="shrink-0 text-sm text-navy-700 hover:text-navy-900"><i class="bx bx-book-open"></i> Baca</a>
           </li>
         <% }) %>

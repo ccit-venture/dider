@@ -35,13 +35,13 @@ describe("Pagination — helper", () => {
   test("filter dipertahankan di URL dan parameter kosong dibuang", () => {
     const p = buildPagination({
       total: 30,
-      baseUrl: "/studio/postingan",
+      baseUrl: "/studio/posts",
       pageRaw: "2",
       perRaw: "10",
       params: { q: "majalah", status: "archived", label: "" },
     });
-    expect(p.prevUrl).toBe("/studio/postingan?q=majalah&status=archived");
-    expect(p.nextUrl).toBe("/studio/postingan?q=majalah&status=archived&page=3");
+    expect(p.prevUrl).toBe("/studio/posts?q=majalah&status=archived");
+    expect(p.nextUrl).toBe("/studio/posts?q=majalah&status=archived&page=3");
     expect(buildUrl("/x", { a: "", b: 2 })).toBe("/x?b=2");
   });
 
@@ -67,11 +67,11 @@ const post = (app: App, path: string, cookie: string, body?: Record<string, stri
 
 const jumlah = (html: string, penanda: string) => html.split(penanda).length - 1;
 
-async function upload(app: App, cookie: string, nama: string) {
+async function upload(app: App, cookie: string, title: string) {
   const form = new FormData();
-  form.append("nama", nama);
+  form.append("title", title);
   form.append("pdf", new File([PDF], "x.pdf", { type: "application/pdf" }));
-  await app.request("/studio/dokumen", {
+  await app.request("/studio/documents", {
     method: "POST",
     headers: { cookie, ...formHeaders },
     body: form,
@@ -85,99 +85,99 @@ describe("Pagination — Semua Postingan", () => {
 
     for (let i = 1; i <= 12; i++) await upload(app, cookie, `Dokumen ${String(i).padStart(2, "0")}`);
 
-    const page1 = await (await app.request("/studio/postingan", { headers: { cookie } })).text();
+    const page1 = await (await app.request("/studio/posts", { headers: { cookie } })).text();
     expect(jumlah(page1, "data-doc-id=")).toBe(10);
     expect(page1).toContain("Menampilkan");
     expect(page1).toContain("dari");
     expect(page1).toContain("12");
     expect(page1).toContain("page=2");
 
-    const page2 = await (await app.request("/studio/postingan?page=2", { headers: { cookie } })).text();
+    const page2 = await (await app.request("/studio/posts?page=2", { headers: { cookie } })).text();
     expect(jumlah(page2, "data-doc-id=")).toBe(2);
 
     // per=15 → semua 12 masuk satu halaman
     const page15 = await (
-      await app.request("/studio/postingan?per=15", { headers: { cookie } })
+      await app.request("/studio/posts?per=15", { headers: { cookie } })
     ).text();
     expect(jumlah(page15, "data-doc-id=")).toBe(12);
 
     // per di luar daftar diabaikan (tetap 10)
     const pageLiar = await (
-      await app.request("/studio/postingan?per=1000", { headers: { cookie } })
+      await app.request("/studio/posts?per=1000", { headers: { cookie } })
     ).text();
     expect(jumlah(pageLiar, "data-doc-id=")).toBe(10);
 
     // Search mempersempit hasil dan total ikut menyesuaikan
     const cari = await (
-      await app.request("/studio/postingan?q=Dokumen%2001", { headers: { cookie } })
+      await app.request("/studio/posts?q=Dokumen%2001", { headers: { cookie } })
     ).text();
     expect(jumlah(cari, "data-doc-id=")).toBe(1);
     expect(cari).toContain("Dokumen 01");
 
     // Filter status: semua diarsipkan → tab terbit kosong
-    const list = await (await app.request("/studio/postingan?per=15", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/posts?per=15", { headers: { cookie } })).text();
     const ids = list.split('data-doc-id="').slice(1).map((r) => r.slice(0, r.indexOf('"')));
-    for (const id of ids) await post(app, `/studio/dokumen/${id}/archive`, cookie);
+    for (const id of ids) await post(app, `/studio/documents/${id}/archive`, cookie);
 
-    const terbit = await (await app.request("/studio/postingan", { headers: { cookie } })).text();
+    const terbit = await (await app.request("/studio/posts", { headers: { cookie } })).text();
     expect(jumlah(terbit, "data-doc-id=")).toBe(0);
 
     const arsip = await (
-      await app.request("/studio/postingan?status=archived&per=15", { headers: { cookie } })
+      await app.request("/studio/posts?status=archived&per=15", { headers: { cookie } })
     ).text();
     expect(jumlah(arsip, "data-doc-id=")).toBe(12);
 
     // Bersih-bersih (file PDF ikut dihapus lewat hard delete)
-    for (const id of ids) await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    for (const id of ids) await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
   }, 60000);
 });
 
 describe("Pagination — Akun", () => {
-  test("search, filter peran, dan 10 baris per halaman", async () => {
+  test("search, filter role, dan 10 baris per halaman", async () => {
     const app = createTestApp();
     const adminCookie = await registerUser(app, "adminccit");
     for (let i = 1; i <= 11; i++) {
       await registerUser(app, `anggota${String(i).padStart(2, "0")}`);
     }
 
-    const page1 = await (await app.request("/studio/akun", { headers: { cookie: adminCookie } })).text();
+    const page1 = await (await app.request("/studio/accounts", { headers: { cookie: adminCookie } })).text();
     // admin + 9 lainnya (total 12 akun, 10 per halaman)
     expect(jumlah(page1, "data-user-id=")).toBe(10);
     expect(page1).toContain("page=2");
 
     const page2 = await (
-      await app.request("/studio/akun?page=2", { headers: { cookie: adminCookie } })
+      await app.request("/studio/accounts?page=2", { headers: { cookie: adminCookie } })
     ).text();
     expect(jumlah(page2, "data-user-id=")).toBe(2);
 
     // Filter peran
     const adminSaja = await (
-      await app.request("/studio/akun?peran=admin", { headers: { cookie: adminCookie } })
+      await app.request("/studio/accounts?role=admin", { headers: { cookie: adminCookie } })
     ).text();
     expect(jumlah(adminSaja, "data-user-id=")).toBe(1);
 
-    // 11 kontributor → halaman pertama tetap 10 baris, sisa 1 di halaman 2
-    const kontributor = await (
-      await app.request("/studio/akun?peran=kontributor", { headers: { cookie: adminCookie } })
+    // 11 contributor → halaman pertama tetap 10 baris, sisa 1 di halaman 2
+    const contributor = await (
+      await app.request("/studio/accounts?role=contributor", { headers: { cookie: adminCookie } })
     ).text();
-    expect(jumlah(kontributor, "data-user-id=")).toBe(10);
-    expect(kontributor).toContain("page=2");
+    expect(jumlah(contributor, "data-user-id=")).toBe(10);
+    expect(contributor).toContain("page=2");
 
-    const kontributor15 = await (
-      await app.request("/studio/akun?peran=kontributor&per=15", { headers: { cookie: adminCookie } })
+    const contributor15 = await (
+      await app.request("/studio/accounts?role=contributor&per=15", { headers: { cookie: adminCookie } })
     ).text();
-    expect(jumlah(kontributor15, "data-user-id=")).toBe(11);
+    expect(jumlah(contributor15, "data-user-id=")).toBe(11);
 
     // Search
     const cari = await (
-      await app.request("/studio/akun?q=anggota01", { headers: { cookie: adminCookie } })
+      await app.request("/studio/accounts?q=anggota01", { headers: { cookie: adminCookie } })
     ).text();
     expect(jumlah(cari, "data-user-id=")).toBe(1);
     expect(cari).toContain("anggota01");
 
-    // Search + filter peran sekaligus (admin tidak cocok dengan q)
+    // Search + filter role sekaligus (admin tidak cocok dengan q)
     const kosong = await (
-      await app.request("/studio/akun?q=anggota01&peran=admin", { headers: { cookie: adminCookie } })
+      await app.request("/studio/accounts?q=anggota01&role=admin", { headers: { cookie: adminCookie } })
     ).text();
     expect(jumlah(kosong, "data-user-id=")).toBe(0);
   }, 60000);
@@ -189,17 +189,17 @@ describe("Pagination — Label", () => {
     const cookie = await registerUser(app, "adminccit");
 
     for (let i = 1; i <= 12; i++) {
-      await post(app, "/studio/label", cookie, { nama: `Label ${String(i).padStart(2, "0")}` });
+      await post(app, "/studio/labels", cookie, { title: `Label ${String(i).padStart(2, "0")}` });
     }
 
-    const page1 = await (await app.request("/studio/label", { headers: { cookie } })).text();
+    const page1 = await (await app.request("/studio/labels", { headers: { cookie } })).text();
     expect(jumlah(page1, "data-label-id=")).toBe(10);
     expect(page1).toContain("page=2");
 
-    const page2 = await (await app.request("/studio/label?page=2", { headers: { cookie } })).text();
+    const page2 = await (await app.request("/studio/labels?page=2", { headers: { cookie } })).text();
     expect(jumlah(page2, "data-label-id=")).toBe(2);
 
-    const cari = await (await app.request("/studio/label?q=Label%2012", { headers: { cookie } })).text();
+    const cari = await (await app.request("/studio/labels?q=Label%2012", { headers: { cookie } })).text();
     expect(jumlah(cari, "data-label-id=")).toBe(1);
     expect(cari).toContain("Label 12");
   }, 60000);

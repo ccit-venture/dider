@@ -12,7 +12,7 @@
             Label dipakai untuk mengelompokkan dokumen dan jadi filter di halaman publik.
           </p>
         </div>
-        <form method="get" action="/studio/label" class="flex items-center gap-2">
+        <form method="get" action="/studio/labels" class="flex items-center gap-2">
           <div class="relative">
             <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
             <input type="search" name="q" value="<%= it.q %>" placeholder="Cari label…"
@@ -20,12 +20,12 @@
           </div>
           <button type="submit" class="bg-navy-900 text-white text-sm font-semibold px-3 py-2 rounded-lg hover:bg-navy-800">Cari</button>
           <% if (it.q) { %>
-            <a href="/studio/label" class="text-sm text-slate-500 hover:text-red-600 cursor-pointer"><i class="bx bx-x-circle"></i></a>
+            <a href="/studio/labels" class="text-sm text-slate-500 hover:text-red-600 cursor-pointer"><i class="bx bx-x-circle"></i></a>
           <% } %>
         </form>
       </div>
     </div>
-    <% if (it.daftar.length === 0) { %>
+    <% if (it.labels.length === 0) { %>
       <div class="px-6 py-14 text-center">
         <i class="bx bx-purchase-tag text-4xl text-slate-300"></i>
         <p class="font-semibold text-navy-900 mt-3 mb-1">Belum ada label</p>
@@ -33,22 +33,22 @@
       </div>
     <% } else { %>
       <ul class="divide-y divide-slate-100">
-        <% it.daftar.forEach(function (l) { %>
-          <li data-label-id="<%= l.id %>" data-label-nama="<%= l.nama %>"
+        <% it.labels.forEach(function (l) { %>
+          <li data-label-id="<%= l.id %>" data-label-title="<%= l.title %>"
             class="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70">
             <div class="min-w-0">
-              <p class="font-semibold truncate"><i class="bx bx-purchase-tag text-navy-600"></i> <%= l.nama %></p>
+              <p class="font-semibold truncate"><i class="bx bx-purchase-tag text-navy-600"></i> <%= l.title %></p>
               <p class="text-xs text-slate-400 mt-0.5">
-                <%= l.jumlah %> dokumen terbit · /jelajah?label=<%= l.slug %>
+                <%= l.total %> dokumen terbit · /explore?label=<%= l.slug %>
               </p>
             </div>
             <button type="button" onclick="document.getElementById('hapus-label-<%= l.id %>').showModal()"
               class="shrink-0 text-red-600 hover:text-red-700 text-sm cursor-pointer"><i class="bx bx-trash-alt"></i> Hapus</button>
             <%~ include("/partials/confirm-dialog", {
               id: "hapus-label-" + l.id,
-              judul: "Hapus label?",
-              pesan: "Label \"" + l.nama + "\" akan dilepas dari semua dokumen. Dokumennya sendiri tetap utuh.",
-              action: "/studio/label/" + l.id + "/delete",
+              heading: "Hapus label?",
+              message: "Label \"" + l.title + "\" akan dilepas dari semua dokumen. Dokumennya sendiri tetap utuh.",
+              action: "/studio/labels/" + l.id + "/delete",
               label: "Hapus Label"
             }) %>
           </li>
@@ -60,10 +60,10 @@
   <div class="bg-white border border-slate-200 rounded-xl p-5">
     <h2 class="font-bold text-navy-900 mb-1">Tambah Label</h2>
     <p class="text-sm text-slate-500 mb-4">Hanya admin CCIT yang bisa menambah label.</p>
-    <form method="post" action="/studio/label" class="space-y-3">
+    <form method="post" action="/studio/labels" class="space-y-3">
       <div>
         <label for="nama" class="block text-sm font-medium mb-1.5">Nama Label</label>
-        <input id="nama" name="nama" required maxlength="30" placeholder="Digital Marketing"
+        <input id="nama" name="title" required maxlength="30" placeholder="Digital Marketing"
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-gold-500" />
       </div>
       <button type="submit"
@@ -78,4 +78,4 @@
   </div>
 </div>
 
-<%~ include("/partials/pagination", { pagination: it.pagination, baseUrl: "/studio/label", params: { q: it.q } }) %>
+<%~ include("/partials/pagination", { pagination: it.pagination, baseUrl: "/studio/labels", params: { q: it.q } }) %>

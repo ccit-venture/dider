@@ -10,7 +10,7 @@ describe("ProjectModel", () => {
     const id = projects.create("Majalah Angkatan", "uploads/a.pdf");
 
     const p = projects.findById(id);
-    expect(p?.nama).toBe("Majalah Angkatan");
+    expect(p?.title).toBe("Majalah Angkatan");
     expect(p?.pdf_path).toBe("uploads/a.pdf");
   });
 
@@ -23,7 +23,7 @@ describe("ProjectModel", () => {
 
     const list = projects.list();
     expect(list).toHaveLength(2);
-    const namaList = list.map((p) => p.nama).sort();
+    const namaList = list.map((p) => p.title).sort();
     expect(namaList).toEqual(["A", "B"]);
     expect(list.every((p) => p.pdf_path.startsWith("uploads/"))).toBe(true);
   });
@@ -73,13 +73,13 @@ describe("ProjectModel", () => {
     expect(projects.findById(id)!.deleted_at).toBe(first);
   });
 
-  test("create default kategori 'latest', views 0", () => {
+  test("create default category 'latest', views 0", () => {
     const db = createTestDb();
     const projects = new ProjectModel(db);
 
     const id = projects.create("Majalah", "uploads/a.pdf");
     const p = projects.findById(id)!;
-    expect(p.kategori).toBe("latest");
+    expect(p.category).toBe("latest");
     expect(p.views).toBe(0);
   });
 

@@ -1,16 +1,16 @@
 <% layout("/layouts/homepage") %>
 <% it.title = "Jelajah — Dider" %>
-<% it.populer = it.populer ?? [] %>
+<% it.popular = it.popular ?? [] %>
 
 <%
-  const opsi = [
+  const sortOptions = [
     { key: "latest", label: "Terbaru", ikon: "bx-time" },
     { key: "popular", label: "Terpopuler", ikon: "bx-flame" },
     { key: "oldest", label: "Terlama", ikon: "bx-history" },
   ];
-  const chip = (key) => {
-    const aktif = it.urut === key;
-    return aktif
+  const chipClass = (key) => {
+    const active = it.sort === key;
+    return active
       ? "inline-flex items-center gap-1.5 bg-navy-900 text-white px-4 py-2 rounded-lg shadow-sm"
       : "inline-flex items-center gap-1.5 text-slate-600 hover:text-navy-900 hover:bg-white px-4 py-2 rounded-lg";
   };
@@ -24,14 +24,14 @@
     <h1 class="text-3xl font-extrabold text-navy-900">Jelajahi Perpustakaan</h1>
     <p class="text-sm text-slate-500 mt-1.5"><%= it.total %> terbitan dari CCIT FTUI</p>
 
-    <form method="get" action="/jelajah" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-2xl">
-      <% if (it.labelAktif) { %><input type="hidden" name="label" value="<%= it.labelAktif %>" /><% } %>
+    <form method="get" action="/explore" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-2xl">
+      <% if (it.activeLabel) { %><input type="hidden" name="label" value="<%= it.activeLabel %>" /><% } %>
       <div class="relative flex-1">
         <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
         <input type="search" name="q" value="<%= it.q %>" placeholder="Cari judul atau nama pengunggah…"
           class="w-full border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-gold-500" />
       </div>
-      <input type="hidden" name="urut" value="<%= it.urut %>" />
+      <input type="hidden" name="sort" value="<%= it.sort %>" />
       <button type="submit" class="bg-navy-900 text-white text-sm font-semibold px-5 py-2.5 rounded-xl hover:bg-navy-800">
         <i class="bx bx-search"></i> Cari
       </button>
@@ -43,37 +43,37 @@
   <!-- Filter urutan -->
   <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div class="inline-flex bg-slate-100 p-1 rounded-xl text-sm font-semibold">
-      <% opsi.forEach(function (o) { %>
-        <a href="/jelajah?urut=<%= o.key %><%= it.q ? '&q=' + encodeURIComponent(it.q) : '' %><%= it.labelAktif ? '&label=' + it.labelAktif : '' %>" class="<%= chip(o.key) %>">
+      <% sortOptions.forEach(function (o) { %>
+        <a href="/explore?sort=<%= o.key %><%= it.q ? '&q=' + encodeURIComponent(it.q) : '' %><%= it.activeLabel ? '&label=' + it.activeLabel : '' %>" class="<%= chipClass(o.key) %>">
           <i class="bx <%= o.ikon %>"></i> <%= o.label %>
         </a>
       <% }) %>
     </div>
     <% if (it.q) { %>
-      <a href="/jelajah?urut=<%= it.urut %>" class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600">
+      <a href="/explore?sort=<%= it.sort %>" class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600">
         <i class="bx bx-x-circle"></i> Hapus pencarian "<%= it.q %>"
       </a>
     <% } %>
   </div>
 
-  <% if (it.labelDipakai.length > 0) { %>
+  <% if (it.usedLabels.length > 0) { %>
     <div class="flex flex-wrap items-center gap-2 mb-6">
       <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide mr-1">Label</span>
       <%
-        const dasar = "/jelajah?urut=" + it.urut + (it.q ? "&q=" + encodeURIComponent(it.q) : "");
+        const baseHref = "/explore?sort=" + it.sort + (it.q ? "&q=" + encodeURIComponent(it.q) : "");
       %>
-      <a href="<%= dasar %>"
-        class="text-xs font-semibold px-3 py-1.5 rounded-full <%= it.labelAktif === "" ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">Semua</a>
-      <% it.labelDipakai.forEach(function (l) { %>
-        <a href="<%= dasar %>&label=<%= l.slug %>"
-          class="text-xs font-semibold px-3 py-1.5 rounded-full <%= it.labelAktif === l.slug ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">
-          <%= l.nama %> <span class="opacity-60"><%= l.jumlah %></span>
+      <a href="<%= baseHref %>"
+        class="text-xs font-semibold px-3 py-1.5 rounded-full <%= it.activeLabel === "" ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">Semua</a>
+      <% it.usedLabels.forEach(function (l) { %>
+        <a href="<%= baseHref %>&label=<%= l.slug %>"
+          class="text-xs font-semibold px-3 py-1.5 rounded-full <%= it.activeLabel === l.slug ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">
+          <%= l.title %> <span class="opacity-60"><%= l.total %></span>
         </a>
       <% }) %>
     </div>
   <% } %>
 
-  <% if (it.dokumen.length === 0) { %>
+  <% if (it.documents.length === 0) { %>
     <div class="bg-white border border-dashed border-slate-300 rounded-2xl px-6 py-16 text-center">
       <i class="bx bx-search-alt-2 text-5xl text-slate-300"></i>
       <p class="font-semibold text-navy-900 mt-3 mb-1">
@@ -82,17 +82,17 @@
       <p class="text-sm text-slate-500 mb-5">
         <%= it.q ? "Coba kata kunci lain atau lihat semua terbitan." : "Masuk ke Studio untuk mengunggah edisi pertama." %>
       </p>
-      <a href="/jelajah" class="bg-navy-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-navy-800 inline-flex items-center gap-2">
+      <a href="/explore" class="bg-navy-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-navy-800 inline-flex items-center gap-2">
         <i class="bx bx-reset"></i> Lihat semua
       </a>
     </div>
   <% } else { %>
     <p class="text-sm text-slate-500 mb-4">
-      <%= it.dokumen.length %> hasil<%= it.q ? ' untuk "' + it.q + '"' : "" %>
+      <%= it.documents.length %> hasil<%= it.q ? ' untuk "' + it.q + '"' : "" %>
     </p>
     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
-      <% it.dokumen.forEach(function (d) { %>
-        <%~ include("/partials/book-card", { kartu: d, populer: it.populer }) %>
+      <% it.documents.forEach(function (d) { %>
+        <%~ include("/partials/book-card", { card: d, popular: it.popular }) %>
       <% }) %>
     </div>
   <% } %>

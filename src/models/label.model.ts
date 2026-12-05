@@ -4,14 +4,14 @@ import { slugify } from "../lib/slug";
 
 export type Label = {
   id: string;
-  nama: string;
+  title: string;
   slug: string;
   created_at: string;
 };
 
 export type LabelWithCount = Label & {
   /** Jumlah dokumen terbit yang memakai label ini. */
-  jumlah: number;
+  total: number;
 };
 
 /** Model: tabel labels & project_labels — label terkurasi untuk dokumen. */
@@ -24,16 +24,16 @@ export class LabelModel {
     const params: (string | number)[] = [];
     let where = "1=1";
     if (q) {
-      where = "l.nama LIKE ?";
+      where = "l.title LIKE ?";
       params.push(`%${q}%`);
     }
-    let sql = `SELECT l.id, l.nama, l.slug, l.created_at,
+    let sql = `SELECT l.id, l.title, l.slug, l.created_at,
                       (SELECT COUNT(*) FROM project_labels pl
                          JOIN projects p ON p.id = pl.project_id
-                        WHERE pl.label_id = l.id AND p.status = 'published') AS jumlah
+                        WHERE pl.label_id = l.id AND p.status = 'published') AS total
                  FROM labels l
                 WHERE ${where}
-                ORDER BY l.nama COLLATE NOCASE ASC`;
+                ORDER BY l.title COLLATE NOCASE ASC`;
     if (opts.limit && opts.limit > 0) {
       sql += " LIMIT ? OFFSET ?";
       params.push(opts.limit, opts.offset ?? 0);
@@ -47,7 +47,7 @@ export class LabelModel {
     const params: string[] = [];
     let where = "1=1";
     if (q) {
-      where = "nama LIKE ?";
+      where = "title LIKE ?";
       params.push(`%${q}%`);
     }
     const row = this.db
@@ -58,26 +58,26 @@ export class LabelModel {
 
   findBySlug(slug: string): Label | null {
     return this.db
-      .query("SELECT id, nama, slug, created_at FROM labels WHERE slug = ?")
+      .query("SELECT id, title, slug, created_at FROM labels WHERE slug = ?")
       .get(slug) as Label | null;
   }
 
   /** Buat label baru. Return null kalau nama sudah dipakai (case-insensitive). */
-  create(nama: string): Label | null {
-    const bersih = nama.trim();
-    if (!bersih) return null;
+  create(title: string): Label | null {
+    const clean = title.trim();
+    if (!clean) return null;
 
-    const sudahAda = this.db
-      .query("SELECT 1 FROM labels WHERE nama = ? COLLATE NOCASE OR slug = ?")
-      .get(bersih, slugify(bersih));
-    if (sudahAda) return null;
+    const exists = this.db
+      .query("SELECT 1 FROM labels WHERE title = ? COLLATE NOCASE OR slug = ?")
+      .get(clean, slugify(clean));
+    if (exists) return null;
 
     const id = randomUUID();
     this.db
-      .query("INSERT INTO labels (id, nama, slug) VALUES (?, ?, ?)")
-      .run(id, bersih, slugify(bersih));
+      .query("INSERT INTO labels (id, title, slug) VALUES (?, ?, ?)")
+      .run(id, clean, slugify(clean));
     return this.db
-      .query("SELECT id, nama, slug, created_at FROM labels WHERE id = ?")
+      .query("SELECT id, title, slug, created_at FROM labels WHERE id = ?")
       .get(id) as Label;
   }
 

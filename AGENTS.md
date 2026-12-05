@@ -48,11 +48,11 @@ src/
 ├── models/                 # MODEL — query SQL. Satu class per tabel/domain
 │   ├── user.model.ts       #   users (auth admin)
 │   ├── session.model.ts    #   sessions
-│   └── project.model.ts    #   projects (dokumen PDF: id, nama, pdf_path)
+│   └── project.model.ts    #   projects (dokumen PDF: id, title, slug, pdf_path)
 ├── controllers/            # CONTROLLER — parse form → model → view/redirect
 │   ├── auth.controller.ts  #   /studio/login, /studio/register, /studio/logout
-│   ├── page.controller.ts  #   GET / (homepage), GET /majalah/:slug (reader flipbook)
-│   └── project.controller.ts # /studio/dokumen* — upload PDF, list, hapus
+│   ├── page.controller.ts  #   GET / (homepage), GET /explore, GET /read/:slug (reader)
+│   └── project.controller.ts # /studio/documents* — upload PDF, list, hapus
 ├── middleware/
 │   ├── auth.middleware.ts  # getUserId / createSession / destroySession / requireAuth / redirectIfAuthenticated
 │   └── locals.middleware.ts # inject user + flash ke context untuk semua halaman
@@ -61,12 +61,33 @@ src/
 views/                      # VIEW — template Eta
 ├── layouts/                # admin.eta.html & homepage.eta.html (pakai it.body)
 ├── partials/               # navbar + errors.eta.html
-├── admin/                  # auth/ (login, register) + dokumen/ (index: list + upload)
-└── homepage/               # index.eta.html (daftar) + baca.eta.html (reader flipbook)
+├── studio/                 # auth/, documents/ (index+trash), labels/, accounts/
+└── homepage/               # index.eta.html, explore.eta.html, read.eta.html (flipbook)
 public/                     # aset statis: style.css (hasil Tailwind), page-flip.css
 uploads/                    # file PDF hasil upload (di-gitignore)
 test/                       # unit test
 ```
+
+## Konvensi Penamaan (identifier & URL = Bahasa Inggris)
+
+Semua **identifier kode, kolom DB, nama tabel, dan URL memakai Bahasa Inggris**.
+Yang tetap Bahasa Indonesia hanya **teks yang dilihat pengguna** (label UI, pesan
+flash, judul halaman) dan komentar/dokumentasi.
+
+| Dulu (ID) | Sekarang (EN) |
+|---|---|
+| `projects.nama` | `projects.title` |
+| `projects.kategori` | `projects.category` |
+| `labels.nama`, `labels.jumlah` | `labels.title`, `labels.total` |
+| `users.role = 'kontributor'` | `users.role = 'contributor'` |
+| `jumlah_dokumen` | `document_count` |
+| `/jelajah`, `/majalah/:slug`, `/baca/:id` | `/explore`, `/read/:slug`, `/old-read/:id` |
+| `/studio/dokumen`, `/studio/postingan` | `/studio/documents`, `/studio/posts` |
+| `/studio/akun`, `/studio/label` | `/studio/accounts`, `/studio/labels` |
+| `?urut=`, `?peran=` | `?sort=`, `?role=` |
+| field form `nama` | field form `title` |
+
+Jangan kembalikan penamaan Indonesia untuk hal-hal di atas.
 
 ## Konvensi Penting
 
@@ -82,18 +103,18 @@ test/                       # unit test
 - Escape otomatis default (`<%=`). Gunakan `<%~` HANYA untuk HTML mentah
   (contoh: flash/navbar via include).
 - Judul halaman: `<% it.title = "..." %>` di baris atas halaman.
-- Render di controller via `view(c, "admin/dokumen/index", { dokumen })` dari
+- Render di controller via `view(c, "studio/documents/index", { documents })` dari
   `src/view.ts`.
 
 ### Upload PDF & Reader
 
-- Upload di `POST /studio/dokumen` (multipart, wajib login). Validasi:
+- Upload di `POST /studio/documents` (multipart, field `title` + `pdf`, wajib login). Validasi:
   `file.type === "application/pdf"` ATAU ekstensi `.pdf`, maks **50MB**.
   JANGAN pindahkan validasi ini tanpa tes.
 - File disimpan `uploads/<uuid>.pdf` (folder di-gitignore; path dari env
-  `UPLOAD_DIR`, default `uploads`). Metadata (nama, path) di tabel `projects`.
+  `UPLOAD_DIR`, default `uploads`). Metadata (title, slug, path) di tabel `projects`.
 - File di-serve via `serveStatic` `/uploads/*` (lihat `src/app.ts`).
-- Reader publik di `GET /majalah/:slug` → view `homepage/baca` memakai:
+- Reader publik di `GET /read/:slug` → view `homepage/read` memakai:
   - `/vendor/pdfjs-dist/build/pdf.min.mjs` (ESM) + worker `pdf.worker.min.mjs`
   - `/vendor/page-flip/dist/js/page-flip.browser.js` (global `St.PageFlip`)
   - `/page-flip.css`
@@ -188,7 +209,7 @@ menyentuh `data/app.db`. Request test form POST wajib menyertakan header
 - **`layout`/`include` tanpa prefix `/`** — template gagal ditemukan.
 - **Pakai `it.content` di layout** — Eta v4 mengirim body sebagai `it.body`.
 - **Menghidupkan kembali editor blok** — konsep Dider = upload PDF + reader
-  flipbook. Tabel `projects` hanya `id, nama, pdf_path` (skema lama dengan
+  flipbook. Tabel `projects` hanya `id, title, slug, pdf_path, category, status` (skema lama dengan
   `ukuran`/`halaman` otomatis di-drop oleh migrasi).
 - **Mengubah path vendor pdfjs/page-flip** — reader akan rusak.
 - **Upload tanpa validasi PDF/ukuran** — wajib lewat `parseProject`-style

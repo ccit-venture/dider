@@ -1,5 +1,5 @@
 /**
- * Buat slug ramah-URL dari judul dokumen.
+ * Buat slug ramah-URL dari judul dokumen (title).
  * "Rencana S2 PJJ" → "rencana-s2-pjj"
  */
 export function slugify(input: string): string {
@@ -11,5 +11,5 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 60)
     .replace(/-+$/g, "");
-  return s || "dokumen";
+  return s || "document";
 }

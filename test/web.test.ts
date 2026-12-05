@@ -14,18 +14,18 @@ import {
 async function uploadDoc(
   app: ReturnType<typeof createTestApp>,
   cookie: string,
-  nama: string
+  title: string
 ): Promise<string> {
   const pdfBody = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
   const form = new FormData();
-  form.append("nama", nama);
+  form.append("title", title);
   form.append("pdf", new File([pdfBody], "x.pdf", { type: "application/pdf" }));
-  await app.request("/studio/dokumen", {
+  await app.request("/studio/documents", {
     method: "POST",
     headers: { cookie, ...formHeaders },
     body: form,
   });
-  const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+  const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
   return list.match(/data-doc-id="([0-9a-f-]+)"/)![1];
 }
 
@@ -39,13 +39,13 @@ describe("Web — homepage", () => {
     expect(html).toContain("/studio/login");
   });
 
-  test("GET / → rak buku tampil tanpa chip filter (filter pindah ke /jelajah)", async () => {
+  test("GET / → rak buku tampil tanpa chip filter (filter pindah ke /explore)", async () => {
     const app = createTestApp();
     const html = await (await app.request("/")).text();
     expect(html).toContain("Rak Buku");
     expect(html).not.toContain("Dokumen Terbaru");
     expect(html).not.toContain("?rak=popular");
-    expect(html).toContain('href="/jelajah"');
+    expect(html).toContain('href="/explore"');
   });
 
   test("kartu rak menampilkan uploader & tanggal upload", async () => {
@@ -53,9 +53,9 @@ describe("Web — homepage", () => {
     const cookie = await registerUser(app, "hudya", "rahasia123");
 
     const form = new FormData();
-    form.append("nama", "Majalah Sumber");
+    form.append("title", "Majalah Sumber");
     form.append("pdf", new File(["%PDF-1.4\n%%EOF"], "m.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
@@ -65,9 +65,9 @@ describe("Web — homepage", () => {
     expect(html).toContain("oleh hudya");
     expect(html).toMatch(/oleh hudya · \d{1,2} [A-Z][a-z]+ \d{4}/);
 
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     const id = list.match(/data-doc-id="([0-9a-f-]+)"/)![1];
-    await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
@@ -139,7 +139,7 @@ describe("Web — auth", () => {
     expect(await res.text()).toContain('action="/studio/register"');
   });
 
-  test("POST /studio/register → 302 /studio/dokumen + cookie session", async () => {
+  test("POST /studio/register → 302 /studio/documents + cookie session", async () => {
     const app = createTestApp();
     const res = await app.request("/studio/register", {
       method: "POST",
@@ -227,7 +227,7 @@ describe("Web — auth", () => {
     expect(logout.status).toBe(302);
     expect(logout.headers.get("location")).toBe("/");
 
-    const dokumen = await app.request("/studio/dokumen", { headers: { cookie } });
+    const dokumen = await app.request("/studio/documents", { headers: { cookie } });
     expect(dokumen.status).toBe(302);
     expect(dokumen.headers.get("location")).toBe("/studio/login");
   });
@@ -236,9 +236,9 @@ describe("Web — auth", () => {
 describe("Web — dokumen (upload PDF, wajib login)", () => {
   const pdfBody = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 
-  test("GET /studio/dokumen tanpa login → 302 ke /studio/login", async () => {
+  test("GET /studio/documents tanpa login → 302 ke /studio/login", async () => {
     const app = createTestApp();
-    const res = await app.request("/studio/dokumen");
+    const res = await app.request("/studio/documents");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/studio/login");
   });
@@ -247,33 +247,33 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
 
-    // GET /studio/dokumen — kosong
-    const awal = await app.request("/studio/dokumen", { headers: { cookie } });
+    // GET /studio/documents — kosong
+    const awal = await app.request("/studio/documents", { headers: { cookie } });
     expect(await awal.text()).toContain("Belum ada dokumen");
 
-    // POST /studio/dokumen — upload PDF
+    // POST /studio/documents — upload PDF
     const form = new FormData();
-    form.append("nama", "Majalah Angkatan");
+    form.append("title", "Majalah Angkatan");
     form.append("pdf", new File([pdfBody], "majalah.pdf", { type: "application/pdf" }));
-    const up = await app.request("/studio/dokumen", {
+    const up = await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
     });
     expect(up.status).toBe(302);
-    expect(up.headers.get("location")).toBe("/studio/dokumen");
+    expect(up.headers.get("location")).toBe("/studio/documents");
 
     // List menampilkan dokumen
-    const list = await app.request("/studio/dokumen", { headers: { cookie } });
+    const list = await app.request("/studio/documents", { headers: { cookie } });
     const listHtml = await list.text();
     expect(listHtml).toContain("Majalah Angkatan");
     const match = listHtml.match(/data-doc-id="([0-9a-f-]+)"/);
     expect(match).not.toBeNull();
     const id = match![1];
-    const slug = listHtml.match(/\/majalah\/([a-z0-9-]+)/)![1];
+    const slug = listHtml.match(/\/read\/([a-z0-9-]+)/)![1];
 
     // Halaman baca (reader) publik
-    const baca = await app.request(`/majalah/${slug}`);
+    const baca = await app.request(`/read/${slug}`);
     expect(baca.status).toBe(200);
     const bacaHtml = await baca.text();
     expect(bacaHtml).toContain("Majalah Angkatan");
@@ -284,18 +284,18 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     expect(bacaHtml).toContain("getDocument({ url:");
 
     // Reader menaikkan views (untuk rak 'popular')
-    const listAfter = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const listAfter = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(listAfter).toContain("Majalah Angkatan");
 
-    // POST /studio/dokumen/:id/trash-and-delete — hapus permanen dari list
-    const del = await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    // POST /studio/documents/:id/trash-and-delete — hapus permanen dari list
+    const del = await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
     expect(del.status).toBe(302);
-    expect(del.headers.get("location")).toBe("/studio/dokumen");
+    expect(del.headers.get("location")).toBe("/studio/documents");
 
-    const list2 = await app.request("/studio/dokumen", { headers: { cookie } });
+    const list2 = await app.request("/studio/documents", { headers: { cookie } });
     expect(await list2.text()).toContain("Belum ada dokumen");
   });
 
@@ -304,9 +304,9 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     const cookie = await registerUser(app);
 
     const form = new FormData();
-    form.append("nama", "Bukan PDF");
+    form.append("title", "Bukan PDF");
     form.append("pdf", new File(["hello"], "catatan.txt", { type: "text/plain" }));
-    const res = await app.request("/studio/dokumen", {
+    const res = await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
@@ -314,7 +314,7 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     expect(res.status).toBe(302);
 
     const sidCookie = cookie.split(";")[0];
-    const page = await app.request("/studio/dokumen", {
+    const page = await app.request("/studio/documents", {
       headers: { cookie: `${sidCookie}; ${cookieFrom(res)}` },
     });
     expect(await page.text()).toContain("Hanya file PDF");
@@ -325,38 +325,38 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     const cookie = await registerUser(app);
 
     const form = new FormData();
-    form.append("nama", "Tanpa File");
-    const res = await app.request("/studio/dokumen", {
+    form.append("title", "Tanpa File");
+    const res = await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen");
+    expect(res.headers.get("location")).toBe("/studio/documents");
   });
 
-  test("GET /majalah/:slug tidak ada → redirect ke /", async () => {
+  test("GET /read/:slug tidak ada → redirect ke /", async () => {
     const app = createTestApp();
-    const res = await app.request("/majalah/tidak-ada");
+    const res = await app.request("/read/tidak-ada");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/");
   });
 
-  test("URL lama /baca/:id → 301 ke /majalah/:slug (bookmark tetap hidup)", async () => {
+  test("URL lama /old-read/:id → 301 ke /read/:slug (bookmark tetap hidup)", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const id = await uploadDoc(app, cookie, "Majalah Lama");
 
-    const res = await app.request(`/baca/${id}`);
+    const res = await app.request(`/old-read/${id}`);
     expect(res.status).toBe(301);
-    expect(res.headers.get("location")).toBe("/majalah/majalah-lama");
+    expect(res.headers.get("location")).toBe("/read/majalah-lama");
 
-    // /majalah/:uuid juga dialihkan ke slug kanonik
-    const byId = await app.request(`/majalah/${id}`);
+    // /read/:uuid juga dialihkan ke slug kanonik
+    const byId = await app.request(`/read/${id}`);
     expect(byId.status).toBe(301);
-    expect(byId.headers.get("location")).toBe("/majalah/majalah-lama");
+    expect(byId.headers.get("location")).toBe("/read/majalah-lama");
 
-    await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
@@ -368,15 +368,15 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
 
     // Upload dulu
     const form = new FormData();
-    form.append("nama", "Majalah Hilang");
+    form.append("title", "Majalah Hilang");
     form.append("pdf", new File([pdfBody], "hilang.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
     });
 
-    const list = await app.request("/studio/dokumen", { headers: { cookie } });
+    const list = await app.request("/studio/documents", { headers: { cookie } });
     const listHtml = await list.text();
     const id = listHtml.match(/data-doc-id="([0-9a-f-]+)"/)![1];
     expect(listHtml).not.toContain("File hilang");
@@ -385,11 +385,11 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     unlinkSync(`uploads/${id}.pdf`);
 
     // List admin menandai file hilang
-    const list2 = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list2 = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list2).toContain("File hilang — upload ulang");
 
     // Reader tidak 404 mentah: redirect ke / + flash error
-    const baca = await app.request(`/majalah/${slugify("Majalah Hilang")}`);
+    const baca = await app.request(`/read/${slugify("Majalah Hilang")}`);
     expect(baca.status).toBe(302);
     expect(baca.headers.get("location")).toBe("/");
 
@@ -397,7 +397,7 @@ describe("Web — dokumen (upload PDF, wajib login)", () => {
     expect(await page.text()).toContain("File PDF tidak ditemukan");
 
     // Bersihkan record via trash-and-delete (unlink file gagal di-swallow)
-    await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
@@ -409,14 +409,14 @@ describe("Web — soft delete & trash", () => {
 
   async function upload(app: ReturnType<typeof createTestApp>, cookie: string) {
     const form = new FormData();
-    form.append("nama", "Dokumen Trash");
+    form.append("title", "Dokumen Trash");
     form.append("pdf", new File([pdfBody], "trash.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
     });
-    const list = await app.request("/studio/dokumen", { headers: { cookie } });
+    const list = await app.request("/studio/documents", { headers: { cookie } });
     return (await list.text()).match(/data-doc-id="([0-9a-f-]+)"/)![1];
   }
 
@@ -432,61 +432,61 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const del = await post(app, `/studio/dokumen/${id}/delete`, cookie, "soft");
+    const del = await post(app, `/studio/documents/${id}/delete`, cookie, "soft");
     expect(del.status).toBe(302);
-    expect(del.headers.get("location")).toBe("/studio/dokumen");
+    expect(del.headers.get("location")).toBe("/studio/documents");
 
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list).not.toContain("Dokumen Trash");
 
-    const trash = await (await app.request("/studio/dokumen/trash", { headers: { cookie } })).text();
+    const trash = await (await app.request("/studio/documents/trash", { headers: { cookie } })).text();
     expect(trash).toContain("Dokumen Trash");
-    expect(trash).toContain(`/studio/dokumen/${id}/restore`);
+    expect(trash).toContain(`/studio/documents/${id}/restore`);
 
     expect(existsSync(`uploads/${id}.pdf`)).toBe(true);
 
     // Reader publik menolak dokumen di trash
-    const baca = await app.request(`/majalah/${slugify("Dokumen Trash")}`);
+    const baca = await app.request(`/read/${slugify("Dokumen Trash")}`);
     expect(baca.status).toBe(302);
     expect(baca.headers.get("location")).toBe("/");
 
-    await post(app, `/studio/dokumen/${id}/hard-delete`, cookie);
+    await post(app, `/studio/documents/${id}/hard-delete`, cookie);
   });
 
   test("restore → kembali ke list, hilang dari trash", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
-    await post(app, `/studio/dokumen/${id}/delete`, cookie, "soft");
+    await post(app, `/studio/documents/${id}/delete`, cookie, "soft");
 
-    const res = await post(app, `/studio/dokumen/${id}/restore`, cookie);
+    const res = await post(app, `/studio/documents/${id}/restore`, cookie);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen/trash");
+    expect(res.headers.get("location")).toBe("/studio/documents/trash");
 
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list).toContain("Dokumen Trash");
 
-    const trash = await (await app.request("/studio/dokumen/trash", { headers: { cookie } })).text();
-    expect(trash).not.toContain(`/studio/dokumen/${id}/restore`);
+    const trash = await (await app.request("/studio/documents/trash", { headers: { cookie } })).text();
+    expect(trash).not.toContain(`/studio/documents/${id}/restore`);
 
-    const baca = await app.request(`/majalah/${slugify("Dokumen Trash")}`);
+    const baca = await app.request(`/read/${slugify("Dokumen Trash")}`);
     expect(baca.status).toBe(200);
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
   });
 
   test("hard delete dari trash → baris & file hilang permanen", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
-    await post(app, `/studio/dokumen/${id}/delete`, cookie, "soft");
+    await post(app, `/studio/documents/${id}/delete`, cookie, "soft");
 
-    const res = await post(app, `/studio/dokumen/${id}/hard-delete`, cookie);
+    const res = await post(app, `/studio/documents/${id}/hard-delete`, cookie);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen/trash");
+    expect(res.headers.get("location")).toBe("/studio/documents/trash");
 
-    const trash = await (await app.request("/studio/dokumen/trash", { headers: { cookie } })).text();
-    expect(trash).not.toContain(`/studio/dokumen/${id}/restore`);
+    const trash = await (await app.request("/studio/documents/trash", { headers: { cookie } })).text();
+    expect(trash).not.toContain(`/studio/documents/${id}/restore`);
     expect(existsSync(`uploads/${id}.pdf`)).toBe(false);
   });
 
@@ -495,11 +495,11 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const res = await post(app, `/studio/dokumen/${id}/restore`, cookie);
+    const res = await post(app, `/studio/documents/${id}/restore`, cookie);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen/trash");
+    expect(res.headers.get("location")).toBe("/studio/documents/trash");
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
   });
 
   test("POST /delete abaikan mode=hard → tetap soft delete (tidak bisa bypass trash)", async () => {
@@ -507,16 +507,16 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const del = await post(app, `/studio/dokumen/${id}/delete`, cookie, "hard");
+    const del = await post(app, `/studio/documents/${id}/delete`, cookie, "hard");
     expect(del.status).toBe(302);
-    expect(del.headers.get("location")).toBe("/studio/dokumen");
+    expect(del.headers.get("location")).toBe("/studio/documents");
 
     // Masih ada (soft) — file tetap & muncul di trash
     expect(existsSync(`uploads/${id}.pdf`)).toBe(true);
-    const trash = await (await app.request("/studio/dokumen/trash", { headers: { cookie } })).text();
-    expect(trash).toContain(`/studio/dokumen/${id}/restore`);
+    const trash = await (await app.request("/studio/documents/trash", { headers: { cookie } })).text();
+    expect(trash).toContain(`/studio/documents/${id}/restore`);
 
-    await post(app, `/studio/dokumen/${id}/hard-delete`, cookie);
+    await post(app, `/studio/documents/${id}/hard-delete`, cookie);
   });
 
   test("hard-delete dokumen aktif → ditolak, tidak dihapus", async () => {
@@ -524,16 +524,16 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const res = await post(app, `/studio/dokumen/${id}/hard-delete`, cookie);
+    const res = await post(app, `/studio/documents/${id}/hard-delete`, cookie);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen");
+    expect(res.headers.get("location")).toBe("/studio/documents");
 
     // Masih ada di list aktif
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list).toContain("Dokumen Trash");
     expect(existsSync(`uploads/${id}.pdf`)).toBe(true);
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
   });
 
   test("trash-and-delete dari list → baris & file hilang, redirect ke list", async () => {
@@ -541,12 +541,12 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const res = await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    const res = await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/studio/dokumen");
+    expect(res.headers.get("location")).toBe("/studio/documents");
 
     expect(existsSync(`uploads/${id}.pdf`)).toBe(false);
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     expect(list).not.toContain(`data-doc-id="${id}"`);
   });
 
@@ -555,13 +555,13 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    const html = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
-    expect(html).toContain(`action="/studio/dokumen/${id}/delete"`);
-    expect(html).toContain(`formaction="/studio/dokumen/${id}/trash-and-delete"`);
+    const html = await (await app.request("/studio/documents", { headers: { cookie } })).text();
+    expect(html).toContain(`action="/studio/documents/${id}/delete"`);
+    expect(html).toContain(`formaction="/studio/documents/${id}/trash-and-delete"`);
     expect(html).toContain('name="mode" value="soft"');
     expect(html).toContain(`id="delete-${id}"`);
 
-    await post(app, `/studio/dokumen/${id}/trash-and-delete`, cookie);
+    await post(app, `/studio/documents/${id}/trash-and-delete`, cookie);
   });
 
   test("restore dokumen yang file PDF-nya hilang → tetap dipulihkan, beri peringatan", async () => {
@@ -569,13 +569,13 @@ describe("Web — soft delete & trash", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie);
 
-    await post(app, `/studio/dokumen/${id}/delete`, cookie, "soft");
+    await post(app, `/studio/documents/${id}/delete`, cookie, "soft");
     unlinkSync(`uploads/${id}.pdf`);
 
-    const res = await post(app, `/studio/dokumen/${id}/restore`, cookie);
+    const res = await post(app, `/studio/documents/${id}/restore`, cookie);
     expect(res.status).toBe(302);
 
-    const page = await app.request("/studio/dokumen", {
+    const page = await app.request("/studio/documents", {
       headers: { cookie: mergeCookies(cookie, cookieFrom(res)) },
     });
     expect(await page.text()).toContain("file PDF-nya tidak ditemukan");
@@ -602,8 +602,8 @@ describe("Web — dashboard admin", () => {
     expect(html).toContain("Total Dibaca");
     expect(html).toContain(">Arsip<");
     expect(html).toContain(">Trash<");
-    expect(html).toContain('href="/studio/dokumen"');
-    expect(html).toContain('href="/studio/dokumen/trash"');
+    expect(html).toContain('href="/studio/documents"');
+    expect(html).toContain('href="/studio/documents/trash"');
     expect(html).toContain('id="studio-sidebar"');
     expect(html).toContain('id="upload-modal"');
     expect(html).toContain("Belum ada dokumen");
@@ -614,9 +614,9 @@ describe("Web — dashboard admin", () => {
     const cookie = await registerUser(app);
 
     const form = new FormData();
-    form.append("nama", "Majalah Dash");
+    form.append("title", "Majalah Dash");
     form.append("pdf", new File([pdfBody], "dash.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
@@ -624,47 +624,47 @@ describe("Web — dashboard admin", () => {
 
     const html = await (await app.request("/studio", { headers: { cookie } })).text();
     expect(html).toContain("Majalah Dash");
-    expect(html).toContain("/majalah/");
+    expect(html).toContain("/read/");
 
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     const id = list.match(/data-doc-id="([0-9a-f-]+)"/)![1];
-    await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
   });
 });
-describe("Web — halaman jelajah (/jelajah)", () => {
+describe("Web — halaman jelajah (/explore)", () => {
   const pdfBody = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 
   async function upload(
     app: ReturnType<typeof createTestApp>,
     cookie: string,
-    nama: string
+    title: string
   ): Promise<string> {
     const form = new FormData();
-    form.append("nama", nama);
+    form.append("title", title);
     form.append("pdf", new File([pdfBody], "x.pdf", { type: "application/pdf" }));
-    await app.request("/studio/dokumen", {
+    await app.request("/studio/documents", {
       method: "POST",
       headers: { cookie, ...formHeaders },
       body: form,
     });
-    const list = await (await app.request("/studio/dokumen", { headers: { cookie } })).text();
+    const list = await (await app.request("/studio/documents", { headers: { cookie } })).text();
     const rows = list.split('data-doc-id="').slice(1);
-    const row = rows.find((r) => r.includes(nama))!;
+    const row = rows.find((r) => r.includes(title))!;
     return row.slice(0, row.indexOf('"'));
   }
 
-  test("GET /jelajah → 200, halaman list ter-render (publik)", async () => {
+  test("GET /explore → 200, halaman list ter-render (publik)", async () => {
     const app = createTestApp();
-    const res = await app.request("/jelajah");
+    const res = await app.request("/explore");
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("Jelajahi Perpustakaan");
     expect(html).toContain('name="q"');
-    expect(html).toContain("?urut=latest");
-    expect(html).toContain("?urut=popular");
+    expect(html).toContain("?sort=latest");
+    expect(html).toContain("?sort=popular");
     expect(html).toContain("Terlama");
   });
 
@@ -674,18 +674,18 @@ describe("Web — halaman jelajah (/jelajah)", () => {
     const idA = await upload(app, cookie, "Majalah Fisika");
     const idB = await upload(app, cookie, "Buletin Kimia");
 
-    const html = await (await app.request("/jelajah?q=Fisika")).text();
+    const html = await (await app.request("/explore?q=Fisika")).text();
     expect(html).toContain("Majalah Fisika");
     expect(html).not.toContain("Buletin Kimia");
     expect(html).toContain("1 hasil");
 
     // Tanpa filter → keduanya muncul
-    const all = await (await app.request("/jelajah")).text();
+    const all = await (await app.request("/explore")).text();
     expect(all).toContain("Majalah Fisika");
     expect(all).toContain("Buletin Kimia");
 
     for (const id of [idA, idB]) {
-      await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+      await app.request(`/studio/documents/${id}/trash-and-delete`, {
         method: "POST",
         headers: { cookie, ...formPostHeaders },
       });
@@ -697,53 +697,53 @@ describe("Web — halaman jelajah (/jelajah)", () => {
     const cookie = await registerUser(app);
     const id = await upload(app, cookie, "Majalah Satu");
 
-    const html = await (await app.request("/jelajah?q=tidakada")).text();
+    const html = await (await app.request("/explore?q=tidakada")).text();
     expect(html).toContain("Tidak ada hasil");
     expect(html).toContain("tidakada");
 
-    await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+    await app.request(`/studio/documents/${id}/trash-and-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });
   });
 
-  test("urut=popular mengurutkan dari views terbanyak & menandai POPULER", async () => {
+  test("sort=popular mengurutkan dari views terbanyak & menandai POPULER", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const idSedikit = await upload(app, cookie, "Jarang Dibaca");
     const idBanyak = await upload(app, cookie, "Sering Dibaca");
 
     // Naikkan views dokumen kedua
-    for (let i = 0; i < 3; i++) await app.request(`/majalah/${slugify("Sering Dibaca")}`);
+    for (let i = 0; i < 3; i++) await app.request(`/read/${slugify("Sering Dibaca")}`);
 
-    const html = await (await app.request("/jelajah?urut=popular")).text();
+    const html = await (await app.request("/explore?sort=popular")).text();
     expect(html).toContain("POPULER");
     // Urutan: yang populer muncul lebih dulu di HTML
     expect(html.indexOf("Sering Dibaca")).toBeLessThan(html.indexOf("Jarang Dibaca"));
 
     for (const id of [idSedikit, idBanyak]) {
-      await app.request(`/studio/dokumen/${id}/trash-and-delete`, {
+      await app.request(`/studio/documents/${id}/trash-and-delete`, {
         method: "POST",
         headers: { cookie, ...formPostHeaders },
       });
     }
   });
 
-  test("dokumen di trash tidak muncul di /jelajah", async () => {
+  test("dokumen di trash tidak muncul di /explore", async () => {
     const app = createTestApp();
     const cookie = await registerUser(app);
     const id = await upload(app, cookie, "Akan Dihapus");
 
-    await app.request(`/studio/dokumen/${id}/delete`, {
+    await app.request(`/studio/documents/${id}/delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
       body: new URLSearchParams({ mode: "soft" }).toString(),
     });
 
-    const html = await (await app.request("/jelajah")).text();
+    const html = await (await app.request("/explore")).text();
     expect(html).not.toContain("Akan Dihapus");
 
-    await app.request(`/studio/dokumen/${id}/hard-delete`, {
+    await app.request(`/studio/documents/${id}/hard-delete`, {
       method: "POST",
       headers: { cookie, ...formPostHeaders },
     });

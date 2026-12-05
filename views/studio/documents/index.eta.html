@@ -1,23 +1,23 @@
 <% layout("/layouts/studio") %>
 <%
-  const semua = it.mode === "all";
-  const judulHalaman = semua ? "Semua Postingan" : "Dokumen Saya";
-  it.title = judulHalaman + " — Dider Studio";
-  it.pageTitle = judulHalaman;
+  const isAll = it.mode === "all";
+  const pageHeading = isAll ? "Semua Postingan" : "Dokumen Saya";
+  it.title = pageHeading + " — Dider Studio";
+  it.pageTitle = pageHeading;
 %>
 
 <%
-  const tab = (key, label, jumlah, href) => {
+  const tabItem = (key, label, count, href) => {
     const aktif = key === it.status;
     const cls = aktif
       ? "px-4 py-2 rounded-lg bg-navy-900 text-white shadow-sm"
       : "px-4 py-2 rounded-lg text-slate-600 hover:text-navy-900";
-    return { label, jumlah, href, cls };
+    return { label, count, href, cls };
   };
   const tabs = [
-    tab("published", "Terbit", it.stats.published, it.basePath),
-    tab("archived", "Arsip", it.stats.archived, it.basePath + "?status=archived"),
-    tab("trashed", "Trash", it.stats.trashed, it.basePath + "?status=trashed"),
+    tabItem("published", "Terbit", it.stats.published, it.basePath),
+    tabItem("archived", "Arsip", it.stats.archived, it.basePath + "?status=archived"),
+    tabItem("trashed", "Trash", it.stats.trashed, it.basePath + "?status=trashed"),
   ];
 %>
 
@@ -25,7 +25,7 @@
   <div class="inline-flex bg-slate-100 p-1 rounded-xl text-sm font-semibold">
     <% tabs.forEach(function (t) { %>
       <a href="<%= t.href %>" class="<%= t.cls %>">
-        <%= t.label %> <span class="opacity-70">(<%= t.jumlah %>)</span>
+        <%= t.label %> <span class="opacity-70">(<%= t.count %>)</span>
       </a>
     <% }) %>
   </div>
@@ -41,40 +41,40 @@
     <% if (it.status !== "published") { %>
       <input type="hidden" name="status" value="<%= it.status %>" />
     <% } %>
-    <% if (it.labelAktif) { %>
-      <input type="hidden" name="label" value="<%= it.labelAktif %>" />
+    <% if (it.activeLabel) { %>
+      <input type="hidden" name="label" value="<%= it.activeLabel %>" />
     <% } %>
     <div class="relative">
       <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
       <input type="search" name="q" value="<%= it.q %>"
-        placeholder="<%= semua ? 'Cari judul atau pengunggah…' : 'Cari judul dokumen…' %>"
+        placeholder="<%= isAll ? 'Cari judul atau pengunggah…' : 'Cari judul dokumen…' %>"
         class="w-64 max-w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-gold-500" />
     </div>
     <button type="submit" class="bg-navy-900 text-white text-sm font-semibold px-3 py-2 rounded-lg hover:bg-navy-800">Cari</button>
     <% if (it.q) { %>
-      <a href="<%= it.status === "published" ? it.basePath : it.basePath + "?status=" + it.status %><%= it.labelAktif ? (it.status === "published" ? "?" : "&") + "label=" + it.labelAktif : "" %>"
+      <a href="<%= it.status === "published" ? it.basePath : it.basePath + "?status=" + it.status %><%= it.activeLabel ? (it.status === "published" ? "?" : "&") + "label=" + it.activeLabel : "" %>"
         class="text-sm text-slate-500 hover:text-red-600"><i class="bx bx-x-circle"></i> Hapus</a>
     <% } %>
   </form>
   <p class="text-sm text-slate-500 ml-auto">
-    <% if (semua) { %>Semua akun<% } else { %>Milik saya<% } %> ·
+    <% if (isAll) { %>Semua akun<% } else { %>Milik saya<% } %> ·
     <%= it.pagination.total %>
     <%= it.status === "archived" ? "diarsipkan" : it.status === "trashed" ? "di trash" : "terbit" %>
   </p>
-  <% if (it.semuaLabel.length > 0) { %>
+  <% if (it.allLabels.length > 0) { %>
     <div class="flex flex-wrap items-center gap-1.5 ml-auto">
-      <% const dasar = (it.status === "published" ? it.basePath : it.basePath + "?status=" + it.status) + (it.q ? (it.status === "published" ? "?" : "&") + "q=" + encodeURIComponent(it.q) : ""); %>
-      <a href="<%= dasar %>"
-        class="text-xs font-semibold px-2.5 py-1 rounded-full <%= it.labelAktif === "" ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">Semua label</a>
-      <% it.semuaLabel.forEach(function (l) { %>
-        <a href="<%= dasar %><%= dasar.indexOf("?") === -1 ? "?" : "&" %>label=<%= l.slug %>"
-          class="text-xs font-semibold px-2.5 py-1 rounded-full <%= it.labelAktif === l.slug ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>"><%= l.nama %></a>
+      <% const baseHref = (it.status === "published" ? it.basePath : it.basePath + "?status=" + it.status) + (it.q ? (it.status === "published" ? "?" : "&") + "q=" + encodeURIComponent(it.q) : ""); %>
+      <a href="<%= baseHref %>"
+        class="text-xs font-semibold px-2.5 py-1 rounded-full <%= it.activeLabel === "" ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>">Semua label</a>
+      <% it.allLabels.forEach(function (l) { %>
+        <a href="<%= baseHref %><%= baseHref.indexOf("?") === -1 ? "?" : "&" %>label=<%= l.slug %>"
+          class="text-xs font-semibold px-2.5 py-1 rounded-full <%= it.activeLabel === l.slug ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200" %>"><%= l.title %></a>
       <% }) %>
     </div>
   <% } %>
 </div>
 
-<% if (it.dokumen.length === 0) { %>
+<% if (it.documents.length === 0) { %>
   <div class="bg-white border border-dashed border-slate-300 rounded-xl px-6 py-16 text-center">
     <i class="bx <%= it.status === 'archived' ? 'bx-archive' : it.status === 'trashed' ? 'bx-trash' : 'bx-file-blank' %> text-5xl text-slate-300"></i>
     <p class="font-semibold text-navy-900 mt-3 mb-1">
@@ -82,14 +82,14 @@
         ? "Belum ada dokumen diarsipkan"
         : it.status === "trashed"
           ? "Trash kosong"
-          : semua ? "Belum ada dokumen terbit" : "Belum ada dokumen terbit" %>
+          : isAll ? "Belum ada dokumen terbit" : "Belum ada dokumen terbit" %>
     </p>
     <p class="text-sm text-slate-500 mb-5">
       <%= it.status === "archived"
         ? "Dokumen yang diarsipkan disembunyikan dari publik, tapi file & datanya tetap tersimpan. Unggah dari tab Terbit."
         : it.status === "trashed"
           ? "Dokumen yang dihapus akan muncul di sini dan masih bisa dipulihkan."
-          : semua ? "Belum ada akun yang mengunggah dokumen." : "Upload PDF pertama kamu!" %>
+          : isAll ? "Belum ada akun yang mengunggah dokumen." : "Upload PDF pertama kamu!" %>
     </p>
     <% if (it.status === "published") { %>
       <button type="button" onclick="document.getElementById('upload-modal').showModal()"
@@ -98,24 +98,24 @@
   </div>
 <% } else { %>
   <div class="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-    <% it.dokumen.forEach(function (d) { %>
+    <% it.documents.forEach(function (d) { %>
       <div data-doc-id="<%= d.id %>" data-doc-slug="<%= d.slug %>"
         class="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70">
         <div class="min-w-0">
-          <p class="font-semibold truncate"><%= d.nama %>
+          <p class="font-semibold truncate"><%= d.title %>
             <% if (d.missing) { %>
               <span class="ml-2 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">File hilang — upload ulang</span>
             <% } %>
           </p>
           <p class="text-xs text-slate-400 mt-0.5">
-            <%= d.views %>× dibaca · Diperbarui <%= it.formatTanggal(d.updated_at) %>
-            <% if (semua && d.uploader) { %> · oleh <span class="font-semibold text-navy-700"><%= d.uploader %></span><% } %>
-            <% if (d.status === "archived") { %> · Diarsipkan <%= it.formatTanggal(d.archived_at) %><% } %>
+            <%= d.views %>× dibaca · Diperbarui <%= it.formatDate(d.updated_at) %>
+            <% if (isAll && d.uploader) { %> · oleh <span class="font-semibold text-navy-700"><%= d.uploader %></span><% } %>
+            <% if (d.status === "archived") { %> · Diarsipkan <%= it.formatDate(d.archived_at) %><% } %>
           </p>
-          <% const labelDok = (d.labels || "").split("||").filter(Boolean); %>
-          <% if (labelDok.length > 0) { %>
+          <% const documentLabels = (d.labels || "").split("||").filter(Boolean); %>
+          <% if (documentLabels.length > 0) { %>
             <div class="flex flex-wrap gap-1.5 mt-1.5">
-              <% labelDok.forEach(function (nama) { %>
+              <% documentLabels.forEach(function (nama) { %>
                 <span class="bg-navy-50 text-navy-800 text-[11px] font-semibold px-2 py-0.5 rounded-full"><%= nama %></span>
               <% }) %>
             </div>
@@ -123,25 +123,25 @@
         </div>
         <div class="flex items-center gap-4 shrink-0">
           <% if (d.status === "trashed") { %>
-            <form method="post" action="/studio/dokumen/<%= d.id %>/restore" class="inline">
+            <form method="post" action="/studio/documents/<%= d.id %>/restore" class="inline">
               <button type="submit" class="text-emerald-600 hover:text-emerald-700 text-sm cursor-pointer"><i class="bx bx-undo"></i> Pulihkan</button>
             </form>
             <button type="button" onclick="document.getElementById('hard-<%= d.id %>').showModal()"
               class="text-red-600 hover:text-red-700 text-sm cursor-pointer"><i class="bx bx-trash-alt"></i> Hapus Permanen</button>
             <%~ include("/partials/confirm-dialog", {
               id: "hard-" + d.id,
-              judul: "Hapus permanen?",
-              pesan: "\"" + d.nama + "\" akan dihapus beserta file PDF-nya. Tindakan ini tidak bisa dibatalkan.",
-              action: "/studio/dokumen/" + d.id + "/hard-delete"
+              heading: "Hapus permanen?",
+              message: "\"" + d.title + "\" akan dihapus beserta file PDF-nya. Tindakan ini tidak bisa dibatalkan.",
+              action: "/studio/documents/" + d.id + "/hard-delete"
             }) %>
           <% } else if (d.status === "published") { %>
-            <a href="/majalah/<%= d.slug %>" target="_blank" rel="noopener"
+            <a href="/read/<%= d.slug %>" target="_blank" rel="noopener"
               class="text-navy-700 hover:text-navy-900 text-sm"><i class="bx bx-book-open"></i> Baca</a>
-            <form method="post" action="/studio/dokumen/<%= d.id %>/archive" class="inline">
+            <form method="post" action="/studio/documents/<%= d.id %>/archive" class="inline">
               <button type="submit" class="text-slate-600 hover:text-navy-900 text-sm cursor-pointer"><i class="bx bx-archive"></i> Arsipkan</button>
             </form>
           <% } else { %>
-            <form method="post" action="/studio/dokumen/<%= d.id %>/publish" class="inline">
+            <form method="post" action="/studio/documents/<%= d.id %>/publish" class="inline">
               <button type="submit" class="text-emerald-600 hover:text-emerald-700 text-sm cursor-pointer"><i class="bx bx-upload"></i> Terbitkan</button>
             </form>
           <% } %>
@@ -150,21 +150,21 @@
           <button type="button" onclick="document.getElementById('delete-<%= d.id %>').showModal()"
             class="text-red-600 hover:text-red-700 text-sm cursor-pointer"><i class="bx bx-trash-alt"></i> Hapus</button>
           <dialog id="label-<%= d.id %>" class="m-auto rounded-2xl p-0 backdrop:bg-navy-950/60 w-[calc(100vw-2rem)] max-w-sm shadow-2xl">
-            <form method="post" action="/studio/dokumen/<%= d.id %>/label" class="p-6 space-y-4">
+            <form method="post" action="/studio/documents/<%= d.id %>/labels" class="p-6 space-y-4">
               <div class="flex items-start justify-between gap-4">
                 <div>
                   <h2 class="font-bold text-navy-900">Label dokumen</h2>
-                  <p class="text-sm text-slate-500 truncate"><%= d.nama %></p>
+                  <p class="text-sm text-slate-500 truncate"><%= d.title %></p>
                 </div>
                 <button type="button" onclick="this.closest('dialog').close()" aria-label="Tutup"
                   class="text-2xl text-slate-400 hover:text-slate-700 leading-none"><i class="bx bx-x"></i></button>
               </div>
-              <% if (it.semuaLabel.length === 0) { %>
+              <% if (it.allLabels.length === 0) { %>
                 <p class="text-sm text-slate-500">
-                  Belum ada label. <% if (it.isAdmin) { %><a href="/studio/label" class="text-navy-700 hover:text-navy-900">Buat label dulu</a>.<% } else { %>Minta admin CCIT membuat label.<% } %>
+                  Belum ada label. <% if (it.isAdmin) { %><a href="/studio/labels" class="text-navy-700 hover:text-navy-900">Buat label dulu</a>.<% } else { %>Minta admin CCIT membuat label.<% } %>
                 </p>
               <% } else { %>
-                <% const terpilih = it.labelMap.get(d.id) || new Set(); %>
+                <% const checked = it.labelMap.get(d.id) || new Set(); %>
                 <!-- Multi-pilih label: bisa dicari, label terpilih tampil sebagai chip. -->
                 <div data-label-picker>
                   <div class="relative">
@@ -176,15 +176,15 @@
                   <div data-label-chips class="flex flex-wrap gap-1.5 mt-2 empty:hidden"></div>
 
                   <div data-label-list class="space-y-1 mt-2 max-h-52 overflow-y-auto pr-1">
-                    <% it.semuaLabel.forEach(function (l) { %>
-                      <label data-label-item data-nama="<%= l.nama.toLowerCase() %>"
+                    <% it.allLabels.forEach(function (l) { %>
+                      <label data-label-item data-title="<%= l.title.toLowerCase() %>"
                         class="flex items-center gap-2.5 text-sm cursor-pointer rounded-lg px-2 py-1.5 hover:bg-slate-50">
-                        <input type="checkbox" name="label" value="<%= l.id %>" <%= terpilih.has(l.id) ? "checked" : "" %>
+                        <input type="checkbox" name="label" value="<%= l.id %>" <%= checked.has(l.id) ? "checked" : "" %>
                           class="peer sr-only" />
                         <span class="w-4 h-4 shrink-0 rounded border border-slate-300 grid place-items-center text-transparent peer-checked:bg-navy-900 peer-checked:border-navy-900 peer-checked:text-white">
                           <i class="bx bx-check text-[13px]"></i>
                         </span>
-                        <span class="peer-checked:font-semibold peer-checked:text-navy-900"><%= l.nama %></span>
+                        <span class="peer-checked:font-semibold peer-checked:text-navy-900"><%= l.title %></span>
                       </label>
                     <% }) %>
                   </div>
@@ -197,14 +197,14 @@
             </form>
           </dialog>
           <dialog id="delete-<%= d.id %>" class="m-auto rounded-2xl p-0 backdrop:bg-navy-950/60 w-[calc(100vw-2rem)] max-w-xs shadow-2xl">
-            <form method="post" action="/studio/dokumen/<%= d.id %>/delete" class="w-80 p-6 space-y-4">
+            <form method="post" action="/studio/documents/<%= d.id %>/delete" class="w-80 p-6 space-y-4">
               <h2 class="font-bold text-navy-900">Hapus dokumen?</h2>
-              <p class="text-sm text-slate-500"><%= d.nama %></p>
+              <p class="text-sm text-slate-500"><%= d.title %></p>
               <p class="text-xs text-slate-400">Pindahkan ke Trash kalau masih mungkin dipakai lagi.</p>
               <div class="space-y-2">
                 <button name="mode" value="soft"
                   class="w-full bg-amber-500 text-white text-sm font-semibold py-2 rounded-lg hover:bg-amber-600">Pindahkan ke Trash</button>
-                <button type="submit" formaction="/studio/dokumen/<%= d.id %>/trash-and-delete"
+                <button type="submit" formaction="/studio/documents/<%= d.id %>/trash-and-delete"
                   class="w-full bg-red-600 text-white text-sm font-semibold py-2 rounded-lg hover:bg-red-700">Hapus Permanen</button>
                 <button type="button" onclick="this.closest('dialog').close()"
                   class="w-full border border-slate-300 text-sm font-semibold py-2 rounded-lg hover:bg-slate-100">Batal</button>
@@ -236,8 +236,8 @@
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "inline-flex items-center gap-1 bg-navy-900 text-white text-[11px] font-semibold pl-2.5 pr-1 py-1 rounded-full";
-        chip.title = "Lepas label " + item.dataset.nama;
-        chip.innerHTML = '<span>' + item.dataset.nama + "</span><i class=\"bx bx-x text-sm leading-none\"></i>";
+        chip.title = "Lepas label " + item.dataset.title;
+        chip.innerHTML = '<span>' + item.dataset.title + "</span><i class=\"bx bx-x text-sm leading-none\"></i>";
         chip.addEventListener("click", function () {
           cb.checked = false;
           renderChips();
@@ -250,7 +250,7 @@
       const q = (search.value || "").trim().toLowerCase();
       let tampil = 0;
       items.forEach(function (item) {
-        const cocok = !q || item.dataset.nama.indexOf(q) !== -1;
+        const cocok = !q || item.dataset.title.indexOf(q) !== -1;
         item.classList.toggle("hidden", !cocok);
         if (cocok) tampil++;
       });
