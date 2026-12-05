@@ -1,0 +1,12 @@
+node_modules
+data
+uploads
+.git
+.gitignore
+.env
+*.db
+*.db-wal
+*.db-shm
+public/style.css
+README.md
+test
