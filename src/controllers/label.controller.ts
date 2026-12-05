@@ -70,7 +70,7 @@ export function labelController(db: Db) {
 
   // POST /studio/labels/:id/delete — hapus label (relasi dokumen ikut dibersihkan)
   app.post("/labels/:id/delete", requireAdmin(db), (c) => {
-    const id = c.req.param("id");
+    const id = c.req.param("id") ?? "";
     const label = labels.listWithCount().find((l) => l.id === id);
     if (!label) {
       flashError(c, "Label tidak ditemukan.");
@@ -85,7 +85,7 @@ export function labelController(db: Db) {
   // Admin boleh semua dokumen; contributor hanya miliknya.
   app.post("/documents/:id/labels", requireAuth(db), async (c) => {
     const user = currentUser(c);
-    const doc = projects.findById(c.req.param("id"));
+    const doc = projects.findById(c.req.param("id") ?? "");
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
       return redirect(c, "/studio/documents");

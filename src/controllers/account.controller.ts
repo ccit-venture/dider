@@ -49,7 +49,7 @@ export function accountController(db: Db) {
 
   // POST /studio/accounts/:id/role — ubah peran
   app.post("/accounts/:id/role", requireAdmin(db), async (c) => {
-    const id = c.req.param("id");
+    const id = c.req.param("id") ?? "";
     const body = await c.req.parseBody();
     const role = String(body.role ?? "") as Role;
 
@@ -86,7 +86,7 @@ export function accountController(db: Db) {
 
   // POST /studio/accounts/:id/password — reset password oleh admin (wajib konfirmasi)
   app.post("/accounts/:id/password", requireAdmin(db), async (c) => {
-    const id = c.req.param("id");
+    const id = c.req.param("id") ?? "";
     const body = await c.req.parseBody();
     const password = String(body.password ?? "");
     const confirmation = String(body.password_confirm ?? "");

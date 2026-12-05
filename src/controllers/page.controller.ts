@@ -77,7 +77,7 @@ export function pageController(db: Db) {
   app.get("/old-read/:id", (c) => {
     if (!db.sqlite) return c.text("mode supabase belum diimplementasikan", 501);
     const projects = new ProjectModel(db.sqlite);
-    const doc = projects.findById(c.req.param("id"));
+    const doc = projects.findById(c.req.param("id") ?? "");
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
       return redirect(c, "/");

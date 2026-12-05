@@ -469,8 +469,7 @@ hijau** sebelum PR bisa di-merge (lihat *Branch protection* di bawah):
 | **`verify`** | `bun install --frozen-lockfile` (lockfile harus sinkron), `bun test`, `bun run build:css`, CSS hasil build tidak kosong, `bun build` (semua import resolve), dan penjaga artefak (`.env`, `data/`, `uploads/`, `*.db`, `public/style.css` tidak boleh ter-track) |
 | **`docker`** | `docker build` image produksi, lalu container dijalankan dan `/health` harus merespons |
 
-Type check (`tsc --noEmit`) ikut ditampilkan tapi **belum memblokir**, karena
-repo masih punya error tipe bawaan. Error baru tetap terlihat di log PR.
+Type check (`tsc --noEmit`) **wajib hijau** — repo bersih dari error tipe.
 
 ### Branch protection
 
@@ -481,12 +480,14 @@ Branches, atau API):
   salah satu merah atau belum selesai.
 - **Wajib branch up-to-date** sebelum merge (`strict`), jadi PR harus di-rebase
   atau merge `master` terbaru dulu.
-- **Minimal 1 approval** dari reviewer.
 - **Diskusi harus resolved** sebelum merge.
 - **Force push & hapus branch dilarang.**
+- **Tidak ada kewajiban approval** — supaya PR solo (maintainer tunggal) tetap
+  bisa di-merge sendiri. Mutu tetap dijaga oleh CI wajib di atas.
 
-Admin repo bisa melewati aturan ini untuk keadaan darurat, tapi alur normalnya
-adalah menunggu CI hijau.
+Karena tidak ada review wajib, **CI adalah satu-satunya gerbang**: jangan merge
+PR yang check-nya merah, dan jangan pakai `--admin` untuk melewatinya kecuali
+keadaan darurat.
 
 Menjalankan pemeriksaan CI secara lokal sebelum push:
 
