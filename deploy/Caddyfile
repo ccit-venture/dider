@@ -1,0 +1,43 @@
+# Caddyfile — reverse proxy + HTTPS otomatis untuk Dider.
+#
+# `DOMAIN` diisi lewat environment (lihat docker-compose.prod.yml). Caddy akan
+# meminta sertifikat Let's Encrypt secara otomatis begitu DNS mengarah ke server
+# ini dan port 80 bisa dijangkau.
+#
+# Butuh Caddy >= 2.7 (directive `request_body`). Image `caddy:2-alpine` sudah
+# memenuhi.
+#
+# Ingin email notifikasi ACME/kontak? Tambahkan blok global di baris paling atas:
+#
+#   {
+#       email kamu@contoh.com
+#   }
+#
+# (blok global harus berupa elemen pertama di file ini)
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Batas ukuran request: selaras dengan validasi upload Dider (PDF maks 50MB),
+	# diberi ruang untuk overhead multipart.
+	request_body {
+		max_size 60MB
+	}
+
+	# Caddy otomatis meneruskan X-Forwarded-For / X-Forwarded-Proto / Host.
+	reverse_proxy app:3000
+
+	# Header keamanan dasar. Aplikasi juga mengirim lewat hono/secure-headers;
+	# duplikasi ini aman dan menjaga kalau ada lapisan proxy lain.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

@@ -1,0 +1,90 @@
+# Dider — stack produksi: aplikasi + Caddy (HTTPS otomatis via Let's Encrypt).
+#
+# Berbeda dari docker-compose.yml, di sini port aplikasi TIDAK dipublikasikan ke
+# host — hanya Caddy yang mendengar di 80/443. Jadi satu-satunya jalan masuk
+# adalah HTTPS dari Caddy, dan aplikasi hanya bisa dihubungi dari jaringan
+# internal compose.
+#
+# Pakai:
+#   DOMAIN=dider.example.com CSRF_ORIGIN=https://dider.example.com \
+#     docker compose -f docker-compose.prod.yml up -d --build
+#
+#   docker compose -f docker-compose.prod.yml ps         # semua harus healthy
+#   docker compose -f docker-compose.prod.yml logs -f app
+#   docker compose -f docker-compose.prod.yml down       # data tetap di volume
+#
+# Prasyarat di host:
+#   - DNS A/AAAA `DOMAIN` sudah mengarah ke IP server ini
+#   - port 80 dan 443 terbuka (80 dipakai Caddy untuk verifikasi ACME)
+#
+# Kalau tidak memakai Caddy (mis. sudah ada Nginx/Traefik di host), pakai
+# docker-compose.yml lalu arahkan reverse proxy ke 127.0.0.1:3000.
+
+name: dider
+
+services:
+  app:
+    build: .
+    image: dider:latest
+    container_name: dider-app
+    restart: always
+    init: true
+    # Sengaja tanpa `ports:` — hanya bisa diakses dari Caddy di jaringan compose.
+    expose:
+      - "3000"
+    environment:
+      DB_DRIVER: sqlite
+      DB_FILE: /app/data/app.db
+      # Wajib diisi — kalau beda dengan origin browser, semua form POST 403.
+      CSRF_ORIGIN: "${CSRF_ORIGIN:?wajib diisi, contoh https://dider.example.com}"
+      PORT: "3000"
+    volumes:
+      - dider-data:/app/data
+      - dider-uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: dider-caddy
+    restart: always
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMAIN: "${DOMAIN:?wajib diisi, contoh dider.example.com}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # sertifikat TLS — WAJIB persisten
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  dider-data:
+  dider-uploads:
+  caddy-data:
+  caddy-config:

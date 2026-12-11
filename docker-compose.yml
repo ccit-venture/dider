@@ -1,10 +1,20 @@
-# Dider — jalankan dengan Docker Compose.
+# Dider — jalankan dengan Docker Compose (lokal / uji coba).
 #
 #   docker compose up -d --build      # build + jalankan di http://localhost:3000
-#   docker compose logs -f            # lihat log
+#   docker compose logs -f            # lihat log (dibatasi 10MB x 3 file)
+#   docker compose ps                 # status (harus "healthy")
 #   docker compose down               # hentikan (data tetap di volume)
+#   docker compose down -v            # hentikan + hapus volume (DATA HILANG)
 #
-# Data yang persisten: `dider-data` (SQLite) dan `dider-uploads` (PDF).
+# Untuk produksi dengan HTTPS otomatis, pakai docker-compose.prod.yml.
+#
+# Variabel yang bisa diatur (taruh di `.env` atau environment shell):
+#   DIDER_PORT=3000                              # port di host
+#   CSRF_ORIGIN=http://localhost:3000            # WAJIB sama dengan origin browser
+#
+# Data persisten: `dider-data` (SQLite) dan `dider-uploads` (PDF).
+
+name: dider
 
 services:
   app:
@@ -12,13 +22,14 @@ services:
     image: dider:latest
     container_name: dider
     restart: unless-stopped
+    init: true
     ports:
       - "${DIDER_PORT:-3000}:3000"
     environment:
       DB_DRIVER: sqlite
       DB_FILE: /app/data/app.db
-      # Wajib disesuaikan dengan origin publik saat deploy, contoh:
-      # https://dider.example.com
+      # Kalau origin di sini beda dengan yang dipakai browser, SEMUA form POST
+      # akan ditolak 403 (csrf). Ini penyebab gagal deploy paling sering.
       CSRF_ORIGIN: ${CSRF_ORIGIN:-http://localhost:3000}
     volumes:
       - dider-data:/app/data
@@ -29,6 +40,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    # Log container dibatasi supaya disk tidak penuh (default json-file tanpa
+    # batas akan terus tumbuh).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 10s
 
 volumes:
   dider-data:
