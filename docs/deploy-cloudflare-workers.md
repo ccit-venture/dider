@@ -50,7 +50,7 @@ bunx wrangler d1 create dider-db
 #   → salin "database_id" ke wrangler.jsonc (bagian d1_databases[0].database_id)
 
 # Bucket PDF
-bunx wrangler r2 bucket create dider-pdfs
+bunx wrangler r2 bucket create dider-items
 ```
 
 ## 3. Terapkan skema D1
@@ -81,7 +81,7 @@ skema = ubah file ini lalu terapkan ulang.) Catatan D1:
   "d1_databases": [
     { "binding": "DB", "database_name": "dider-db", "database_id": "<uuid>" }
   ],
-  "r2_buckets": [{ "binding": "PDFS", "bucket_name": "dider-pdfs" }],
+  "r2_buckets": [{ "binding": "PDFS", "bucket_name": "dider-items" }],
   "vars": { "CSRF_ORIGIN": "http://localhost:8787,https://dider.<subdomain>.workers.dev" },
   "observability": { "enabled": true }
 }
@@ -118,7 +118,7 @@ bunx wrangler deploy
 
 Atau satu perintah: `bun run deploy:worker`.
 
-## 6. Domain (opsional)
+## 6. Domain (opsional — tapi baca peringatan ISP di bawah)
 
 **Tidak punya domain? Tidak masalah.** `*.workers.dev` sudah HTTPS dan stabil:
 
@@ -139,6 +139,17 @@ Kalau memakai versi/preview (`wrangler versions upload`), alamat preview-nya
 berbeda dan acak: tambahkan origin preview tersebut ke `CSRF_ORIGIN`, kalau tidak
 semua form POST di preview akan 403.
 
+> **Peringatan ISP:** sebagian ISP di Indonesia (mis. XL Axiata) memblokir
+> **seluruh** `*.workers.dev` di level DNS — domain resolve ke
+> `blockpage.<isp>.id` sehingga worker tidak bisa dibuka sama sekali, padahal
+> deployment-nya sehat. Kalau pembaca memakai ISP seperti itu, custom domain jadi
+> **wajib**, bukan opsional. Cek cepat dari jaringan target:
+>
+> ```bash
+> getent hosts dider.<subdomain>.workers.dev    # normal: IP Cloudflare
+> # kalau muncul blockpage.* → ISP memblokir workers.dev
+> ```
+>
 > Tautan `/read/:slug` yang sudah disebar akan mengikuti domain saat itu. Kalau
 > berencana pindah domain, siapkan redirect 301 dari domain lama.
 
@@ -214,7 +225,7 @@ Data lama (SQLite) tidak otomatis pindah. Langkah manual:
    ```
 3. Unggah PDF:
    ```bash
-   bunx wrangler r2 object put dider-pdfs/uploads/<uuid>.pdf --file=uploads/<uuid>.pdf
+   bunx wrangler r2 object put dider-items/uploads/<uuid>.pdf --file=uploads/<uuid>.pdf
    ```
 4. Verifikasi `/read/<slug>` untuk beberapa dokumen.
 
