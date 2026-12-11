@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dider",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Aset statis (style.css, page-flip.css, /vendor/pdfjs & page-flip) disajikan
+  // lebih dulu oleh Cloudflare, sebelum request masuk ke worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // Ganti database_id dengan hasil `bunx wrangler d1 create dider-db`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dider-db",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+
+  // Ganti dengan hasil `bunx wrangler r2 bucket create dider-pdfs`.
+  "r2_buckets": [
+    {
+      "binding": "PDFS",
+      "bucket_name": "dider-pdfs"
+    }
+  ],
+
+  // WAJIB disesuaikan dengan origin publik — kalau beda, semua form POST 403.
+  "vars": {
+    "CSRF_ORIGIN": "https://dider.example.com"
+  },
+
+  "observability": {
+    "enabled": true
+  }
+}

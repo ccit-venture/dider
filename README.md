@@ -68,11 +68,26 @@ Tailwind).
 
 ## Docker
 
+Untuk mencoba di mesin lokal:
+
 ```bash
 docker compose up -d --build
 docker compose ps                 # harus "healthy"
 curl localhost:3000/health        # {"ok":true,"driver":"sqlite"}
 ```
+
+Untuk **produksi** (HTTPS otomatis, port aplikasi tidak terbuka ke host):
+
+```bash
+DOMAIN=dider.example.com \
+CSRF_ORIGIN=https://dider.example.com \
+  docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Stack produksi menjalankan `app` + `caddy` (Let's Encrypt via
+[`deploy/Caddyfile`](deploy/Caddyfile)). Butuh DNS `DOMAIN` mengarah ke server dan
+port 80/443 terbuka. Kalau sudah ada Nginx/Traefik sendiri, pakai
+`docker-compose.yml` biasa lalu proxy ke `127.0.0.1:3000`.
 
 Data persisten di volume `dider-data` (SQLite) dan `dider-uploads` (PDF) —
 backup keduanya, database tanpa file PDF tidak berguna.
@@ -80,8 +95,25 @@ backup keduanya, database tanpa file PDF tidak berguna.
 > **Penting:** set `CSRF_ORIGIN` ke origin yang benar-benar dipakai browser
 > (termasuk port). Kalau beda, semua form POST ditolak **403**.
 
-Di produksi, taruh di belakang reverse proxy (Nginx/Caddy) untuk HTTPS dan set
-`CSRF_ORIGIN` ke URL publik.
+## Cloudflare Workers (D1 + R2)
+
+Dider juga bisa jalan serverless: **D1** untuk database, **R2** untuk PDF,
+**assets** untuk CSS/vendor. Entry point-nya `src/worker.ts`.
+
+```bash
+bunx wrangler login
+bunx wrangler d1 create dider-db        # salin database_id ke wrangler.jsonc
+bunx wrangler r2 bucket create dider-pdfs
+bun run db:migrate:remote
+bun run deploy:worker
+```
+
+Set `CSRF_ORIGIN` di `wrangler.jsonc` ke origin publik — kalau beda, semua form
+POST ditolak 403. Panduan lengkap (termasuk migrasi data dari SQLite dan
+batas platform): **[docs/deploy-cloudflare-workers.md](docs/deploy-cloudflare-workers.md)**.
+
+Kalau hanya ingin CDN/HTTPS Cloudflare tanpa D1, cukup nyalakan proxy oranye +
+SSL mode *Full (strict)* di depan instance Docker — nol perubahan kode.
 
 ## Konfigurasi
 
@@ -102,6 +134,10 @@ Lihat `.env.example`. `.env` tidak pernah di-commit.
 | `bun run dev` | Server + hot reload |
 | `bun run dev:css` | Tailwind watch (terminal terpisah) |
 | `bun run build:css` | Build CSS sekali (dipakai CI & Docker) |
+| `bun run build:assets` | CSS + vendor pdfjs/page-flip + bundle template (untuk Workers) |
+| `bun run dev:worker` | `wrangler dev` — Worker lokal dengan D1 + R2 |
+| `bun run deploy:worker` | Build aset lalu `wrangler deploy` |
+| `bun run db:migrate:local` / `:remote` | Terapkan skema D1 |
 | `bun run start` | Jalankan tanpa hot reload |
 | `bun test` | Semua unit test (SQLite in-memory) |
 

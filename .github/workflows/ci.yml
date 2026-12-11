@@ -74,12 +74,40 @@ jobs:
         # Wajib hijau: repo sudah bersih dari error tipe (0 error).
         run: bunx tsc --noEmit
 
+      - name: Template Eta ter-bundle & sinkron
+        # Cloudflare Workers membaca template dari src/generated/views.ts.
+        # File itu di-commit, jadi CI memastikan tidak ketinggalan saat views/ berubah.
+        run: |
+          set -euo pipefail
+          bun run build:views
+          if ! git diff --exit-code -- src/generated; then
+            echo '::error::src/generated/views.ts tidak sinkron - jalankan bun run build:views lalu commit.'
+            exit 1
+          fi
+
+      - name: Aset vendor untuk Workers
+        # Menyalin pdfjs & page-flip ke public/vendor (dipakai binding assets).
+        run: |
+          set -euo pipefail
+          bun run build:vendor
+          test -s public/vendor/pdfjs-dist/build/pdf.min.mjs
+          test -s public/vendor/pdfjs-dist/build/pdf.worker.min.mjs
+          test -s public/vendor/page-flip/dist/js/page-flip.browser.js
+
+      - name: Bundling Worker (Cloudflare)
+        # Memastikan src/worker.ts + binding D1/R2 bisa dibundel wrangler tanpa
+        # menyentuh akun Cloudflare (dry-run, tidak upload).
+        run: |
+          set -euo pipefail
+          WRANGLER_HIDE_BANNER=true bunx wrangler deploy --dry-run --outdir /tmp/dider-worker
+          test -s /tmp/dider-worker/worker.js || ls /tmp/dider-worker
+
       - name: Penjaga artefak (jangan sampai ter-commit)
         # Berkas runtime & rahasia tidak boleh ikut masuk repo/PR.
         run: |
           set -euo pipefail
           gagal=0
-          for pola in '^\.env$' '^data/' '^uploads/' '^public/style\.css$'; do
+          for pola in '^\.env$' '^data/' '^uploads/' '^public/style\.css$' '^public/vendor/' '^\.wrangler/'; do
             hasil=$(git ls-files | grep -E "$pola" || true)
             if [ -n "$hasil" ]; then
               echo "::error::Berkas yang tidak boleh di-commit ikut ter-track: $hasil"

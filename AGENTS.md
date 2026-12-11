@@ -40,33 +40,68 @@ Repositori ini publik (open source) di `ccit-venture/dider`. Perhatikan:
 
 ```
 src/
-├── index.ts                # entry: server Bun (port 3000). JANGAN taruh logika bisnis di sini
-├── app.ts                  # createApp(db): middleware (logger, secureHeaders, csrf) + static
-│                           #   /uploads/* → ./uploads (PDF), /vendor/* → ./node_modules (pdfjs/page-flip)
-├── db.ts                   # initDb() (sqlite | supabase) + migrate() (skema: users, sessions, projects)
-├── view.ts                 # setup Eta + helper view()/redirect()/flash*. Analog view() Laravel
-├── models/                 # MODEL — query SQL. Satu class per tabel/domain
-│   ├── user.model.ts       #   users (auth admin)
+├── index.ts                # entry runtime Bun (server, port 3000)
+├── worker.ts               # entry runtime Cloudflare Workers (D1 + R2 + assets)
+├── app.ts                  # createApp({ db, storage, csrfOrigin, installStatic })
+├── db.ts                   # initDb() Bun (sqlite) + migrate(); tipe Db di db/types.ts
+├── static.bun.ts           # aset statis Bun: /vendor/* → node_modules, /public/*
+├── db/
+│   ├── types.ts            # DbAdapter / DbStatement / Db (netral runtime)
+│   ├── bun.ts              # adapter bun:sqlite
+│   └── d1.ts               # adapter Cloudflare D1
+├── lib/
+│   ├── password.ts         # argon2 (Bun) atau PBKDF2 WebCrypto (Workers)
+│   ├── storage.ts          # interface Storage
+│   ├── storage.local.ts    # fs uploads/ + serveStatic (Bun)
+│   ├── storage.r2.ts       # R2 + route /uploads/:file dengan HTTP Range
+│   ├── view-loader.fs.ts   # template Eta dari disk (Bun)
+│   ├── view-loader.memory.ts # template Eta dari bundle (Workers)
+│   ├── cf-types.ts         # tipe minimal D1/R2 (tanpa @cloudflare/workers-types)
+│   ├── pagination.ts, slug.ts, view-name.ts
+├── view.ts                 # configureViews() + helper view()/redirect()/flash*
+├── generated/views.ts      # AUTO-GENERATED: template Eta untuk Workers (di-commit)
+├── models/                 # MODEL — query SQL, SEMUA method async
+│   ├── user.model.ts       #   users (auth admin, peran)
 │   ├── session.model.ts    #   sessions
-│   └── project.model.ts    #   projects (dokumen PDF: id, title, slug, pdf_path)
+│   ├── project.model.ts    #   projects (dokumen PDF)
+│   └── label.model.ts      #   labels & project_labels
 ├── controllers/            # CONTROLLER — parse form → model → view/redirect
-│   ├── auth.controller.ts  #   /studio/login, /studio/register, /studio/logout
-│   ├── page.controller.ts  #   GET / (homepage), GET /explore, GET /read/:slug (reader)
-│   └── project.controller.ts # /studio/documents* — upload PDF, list, hapus
+│   ├── auth.controller.ts     # login, register, logout
+│   ├── dashboard.controller.ts# /studio
+│   ├── page.controller.ts     # /, /explore, /read/:slug
+│   ├── project.controller.ts  # /studio/documents*, /studio/posts
+│   ├── label.controller.ts    # /studio/labels + label dokumen
+│   └── account.controller.ts  # /studio/accounts
 ├── middleware/
-│   ├── auth.middleware.ts  # getUserId / createSession / destroySession / requireAuth / redirectIfAuthenticated
-│   └── locals.middleware.ts # inject user + flash ke context untuk semua halaman
-└── routes/
-    └── web.ts              # pasang controller + injectLocals(db)
-views/                      # VIEW — template Eta
-├── layouts/                # admin.eta.html & homepage.eta.html (pakai it.body)
-├── partials/               # navbar + errors.eta.html
-├── studio/                 # auth/, documents/ (index+trash), labels/, accounts/
-└── homepage/               # index.eta.html, explore.eta.html, read.eta.html (flipbook)
-public/                     # aset statis: style.css (hasil Tailwind), page-flip.css
-uploads/                    # file PDF hasil upload (di-gitignore)
-test/                       # unit test
+│   ├── auth.middleware.ts  # getUserId / createSession / destroySession / requireAuth / requireAdmin
+│   └── locals.middleware.ts # inject user + flash ke context
+└── routes/web.ts           # pasang controller + injectLocals(db)
+views/                      # VIEW — template Eta (layouts, partials, studio, homepage)
+public/                     # aset statis: style.css (build), page-flip.css, vendor/ (build)
+migrations/                 # skema SQL untuk D1 (Cloudflare)
+scripts/                    # build-views.ts (bundle template), build-vendor.ts (copy aset)
+wrangler.jsonc              # konfigurasi Workers: D1, R2, assets
+uploads/ · data/            # file PDF & SQLite lokal (gitignored)
+test/                       # unit test (bun test)
 ```
+
+### Dua target runtime (WAJIB dijaga)
+
+Kode yang sama jalan di **Bun** (dev/Docker/VPS) dan **Cloudflare Workers**.
+Batasnya:
+
+| Kebutuhan | Bun | Workers |
+|---|---|---|
+| Database | `bun:sqlite` via `db/bun.ts` | D1 via `db/d1.ts` |
+| File PDF | filesystem via `storage.local.ts` | R2 via `storage.r2.ts` |
+| Template Eta | baca disk (`view-loader.fs.ts`) | bundle (`view-loader.memory.ts`) |
+| Aset statis | `serveStatic` (`static.bun.ts`) | binding `assets` di `wrangler.jsonc` |
+| Password | argon2 (`Bun.password`) | PBKDF2 WebCrypto |
+
+Aturan: **kode bersama (models, controllers, middleware, app.ts) tidak boleh
+menyentuh `bun:*`, `fs`, atau `Bun.*`.** Tambahkan abstraksi di `src/lib/` bila
+butuh perilaku beda. Verifikasi cepat: `bunx wrangler deploy --dry-run` harus
+sukses, dan `bun test` tetap hijau.
 
 ## Konvensi Penamaan (identifier & URL = Bahasa Inggris)
 
@@ -108,12 +143,15 @@ Jangan kembalikan penamaan Indonesia untuk hal-hal di atas.
 
 ### Upload PDF & Reader
 
-- Upload di `POST /studio/documents` (multipart, field `title` + `pdf`, wajib login). Validasi:
-  `file.type === "application/pdf"` ATAU ekstensi `.pdf`, maks **50MB**.
-  JANGAN pindahkan validasi ini tanpa tes.
-- File disimpan `uploads/<uuid>.pdf` (folder di-gitignore; path dari env
-  `UPLOAD_DIR`, default `uploads`). Metadata (title, slug, path) di tabel `projects`.
-- File di-serve via `serveStatic` `/uploads/*` (lihat `src/app.ts`).
+- Upload di `POST /studio/documents` (multipart, field `title` + `pdf`, wajib login).
+  Validasi berlapis: MIME/ekstensi PDF, maks **50MB**, dan **magic bytes**
+  (`%PDF-`). JANGAN pindahkan validasi ini tanpa tes (`test/pdf-upload.test.ts`).
+- File disimpan lewat abstraksi `Storage` dengan key `uploads/<uuid>.pdf`:
+  `LocalStorage` (fs, Bun/Docker) atau `R2Storage` (Cloudflare).
+  Path tidak lagi dari env `UPLOAD_DIR` — konstanta `UPLOAD_DIR` di controller.
+- Penyajian file: `storage.install(app)` di `src/app.ts` — Bun memakai
+  `serveStatic`, Workers memakai route `/uploads/:file` yang **mendukung HTTP
+  Range** (pdf.js meminta potongan byte; jangan hapus).
 - Reader publik di `GET /read/:slug` → view `homepage/read` memakai:
   - `/vendor/pdfjs-dist/build/pdf.min.mjs` (ESM) + worker `pdf.worker.min.mjs`
   - `/vendor/page-flip/dist/js/page-flip.browser.js` (global `St.PageFlip`)
@@ -158,7 +196,7 @@ Jangan kembalikan penamaan Indonesia untuk hal-hal di atas.
     programatik (tombol/swipe) yang titik asalnya bukan pojok buku.
   - Jangan hapus `touch-none` / `overscroll-none` (memicu scroll &
     pull-to-refresh browser saat menggeser halaman).
-- Hapus dokumen = hapus baris DB **dan** file (`unlinkSync(pdf_path)`).
+- Hapus dokumen = hapus baris DB **dan** file (`storage.delete(pdf_path)`).
 
 ### Form & Request
 
@@ -174,11 +212,13 @@ Jangan kembalikan penamaan Indonesia untuk hal-hal di atas.
 - `requireAuth(db)` redirect ke `/studio/login` (bukan 401 JSON).
 - `redirectIfAuthenticated(db)` untuk halaman guest (login/register).
 - `injectLocals(db)` dipasang sekali di `web.ts` — resolve `it.user` + `it.flash`.
-- Session cookie `sid` (httpOnly, 7 hari). Password wajib `Bun.password`
-  (argon2).
-- **DB driver env-driven** (`src/db.ts`): `DB_DRIVER=sqlite` (default) atau
-  `supabase`. Mode supabase **belum diimplementasikan** — controller mengecek
-  `if (!db.sqlite)` lalu return `501`. JANGAN hapus guard ini.
+- Session cookie `sid` (httpOnly, 7 hari, `Secure` otomatis saat HTTPS).
+- Password lewat `src/lib/password.ts`: argon2 (`Bun.password`) di Bun, PBKDF2
+  WebCrypto di Workers. JANGAN panggil `Bun.password` langsung dari model.
+- **DB lewat adapter** (`src/db/types.ts`): `db.adapter` diisi `bunAdapter`
+  (SQLite) atau `d1Adapter` (Workers). Driver `supabase` **belum
+  diimplementasikan** — `adapter` null dan controller mengembalikan `501`.
+  JANGAN hapus guard `if (!db.adapter)` ini.
 - CSRF: `hono/csrf` origin-check via `CSRF_ORIGIN` env (default
   `http://localhost:3000`). Form POST dari origin lain → 403.
 - **`.env`** TIDAK pernah di-commit (sudah di `.gitignore`). Cukup ikuti
@@ -192,6 +232,15 @@ bun run dev        # terminal 1: server http://localhost:3000 (hot reload)
 bun run dev:css    # terminal 2: compile Tailwind (watch)
 ```
 
+Cloudflare Workers (D1 + R2):
+
+```bash
+bun run build:views     # bundle template Eta → src/generated/views.ts
+bun run build:vendor    # copy pdfjs & page-flip → public/vendor
+bun run dev:worker      # wrangler dev (D1/R2 lokal)
+bun run deploy:worker   # build aset + wrangler deploy
+```
+
 ## Menjalankan Test
 
 ```bash
@@ -199,7 +248,9 @@ bun test
 ```
 
 DB test memakai SQLite **in-memory** (`:memory:` di `test/helpers.ts`) — tidak
-menyentuh `data/app.db`. Request test form POST wajib menyertakan header
+menyentuh `data/app.db`. Model dibuat dengan `testAdapter(db)` (adapter Bun),
+dan `test/d1-adapter.test.ts` memverifikasi adapter D1 memetakan API dengan
+benar. Request test form POST wajib menyertakan header
 `origin: http://localhost:3000` (csrf) — lihat `formHeaders` di
 `test/helpers.ts`. Upload test memakai `FormData` + `File`.
 
@@ -216,9 +267,18 @@ menyentuh `data/app.db`. Request test form POST wajib menyertakan header
   validasi di `project.controller.ts` (hanya PDF, ≤ 50MB).
 - **Mengedit `public/style.css` langsung** — itu hasil compile Tailwind. Ubah
   `src/styles/input.css` lalu `bun run build:css`.
-- **Menghapus guard `if (!db.sqlite)`** di controller — memecah mode
-  sqlite-first.
-- **POST tanpa Origin header di test** — kena 403 csrf.
+- **Menghapus guard `if (!db.adapter)`** di controller — memecah dua runtime.
+- **Memakai `bun:sqlite` langsung di model/controller** — pakai `this.db`
+  (`DbAdapter`) yang sudah async; kalau tidak, Worker gagal build.
+- **Lupa `await` pada method model** — semua method model async sekarang;
+  tanpa await, hasilnya `Promise` dan halaman menampilkan kosong.
+- **Import `fs`/`path`/`Bun` di kode yang ikut worker** — jalur Workers tidak
+  punya filesystem. Yang Bun-only: `src/index.ts`, `src/db.ts`, `src/db/bun.ts`,
+  `src/static.bun.ts`, `src/lib/storage.local.ts`, `src/lib/view-loader.fs.ts`.
+- **Lupa `bun run build:views` setelah mengubah `views/`** — Worker memakai
+  `src/generated/views.ts`. CI gagal kalau file itu tidak sinkron.
+- **POST tanpa Origin header di test** — kena 403 csrf (kalau Origin ada tapi
+  beda); lihat `formHeaders`.
 - **Commit file `.env` / `data/` / `uploads/`** — sudah di-ignore, jangan
   di-add paksa (`git add -f`).
 - **Menambah route tanpa tes** — setiap halaman/aksi baru sebaiknya punya

@@ -1,7 +1,15 @@
 import { Database } from "bun:sqlite";
 import { migrate } from "../src/db";
 import { createApp } from "../src/app";
+import { bunAdapter } from "../src/db/bun";
+import { LocalStorage } from "../src/lib/storage.local";
+import { fsViewLoader } from "../src/lib/view-loader.fs";
+import { configureViews } from "../src/view";
 import type { Db } from "../src/db";
+import type { Storage } from "../src/lib/storage";
+
+// Test memakai loader template dari disk (sama seperti runtime Bun).
+configureViews(fsViewLoader());
 
 /** DB SQLite in-memory — tidak menyentuh data/app.db. */
 export function createTestDb(): Database {
@@ -10,11 +18,21 @@ export function createTestDb(): Database {
   return db;
 }
 
+/** Adapter untuk model: `new UserModel(testAdapter())`. */
+export function testAdapter(db: Database) {
+  return bunAdapter(db);
+}
+
 /** Aplikasi Hono lengkap dengan DB in-memory. */
-export function createTestApp() {
+export function createTestApp(opts: { storage?: Storage } = {}) {
   const sqlite = createTestDb();
-  const db: Db = { driver: "sqlite", sqlite, supabase: null };
-  return createApp(db);
+  const db: Db = { driver: "sqlite", adapter: bunAdapter(sqlite) };
+  return createApp({
+    db,
+    storage: opts.storage ?? new LocalStorage("."),
+    // origin default test = http://localhost:3000 (lihat formHeaders)
+    csrfOrigin: "http://localhost:3000",
+  });
 }
 
 /** Gabungkan semua cookie dari response ("sid=...; flash=..."). Skip cookie hapus (nilai kosong). */

@@ -16,27 +16,27 @@ function currentUser(c: Context): PublicUser | null {
 export function labelController(db: Db) {
   const app = new Hono();
 
-  if (!db.sqlite) {
+  if (!db.adapter) {
     app.all("*", (c) => c.text("mode supabase belum diimplementasikan", 501));
     return app;
   }
 
-  const labels = new LabelModel(db.sqlite);
-  const projects = new ProjectModel(db.sqlite);
+  const labels = new LabelModel(db.adapter);
+  const projects = new ProjectModel(db.adapter);
 
   // GET /studio/labels — daftar label + form tambah (khusus admin, dengan pagination)
-  app.get("/labels", requireAdmin(db), (c) => {
+  app.get("/labels", requireAdmin(db), async (c) => {
     const q = (c.req.query("q") ?? "").trim();
     const pagination = buildPagination({
       pageRaw: c.req.query("page"),
       perRaw: c.req.query("per"),
-      total: labels.count({ q }),
+      total: await labels.count({ q }),
       baseUrl: "/studio/labels",
       params: { q },
     });
 
     return view(c, "studio/labels/index", {
-      labels: labels.listWithCount({
+      labels: await labels.listWithCount({
         q,
         limit: pagination.per,
         offset: pageOffset(pagination),
@@ -59,7 +59,7 @@ export function labelController(db: Db) {
       flashError(c, "Nama label maksimal 30 karakter.");
       return redirect(c, "/studio/labels");
     }
-    const created = labels.create(title);
+    const created = await labels.create(title);
     if (!created) {
       flashError(c, `Label "${title}" sudah ada.`);
       return redirect(c, "/studio/labels");
@@ -69,14 +69,14 @@ export function labelController(db: Db) {
   });
 
   // POST /studio/labels/:id/delete — hapus label (relasi dokumen ikut dibersihkan)
-  app.post("/labels/:id/delete", requireAdmin(db), (c) => {
+  app.post("/labels/:id/delete", requireAdmin(db), async (c) => {
     const id = c.req.param("id") ?? "";
-    const label = labels.listWithCount().find((l) => l.id === id);
+    const label = (await labels.listWithCount()).find((l) => l.id === id);
     if (!label) {
       flashError(c, "Label tidak ditemukan.");
       return redirect(c, "/studio/labels");
     }
-    labels.delete(id);
+    await labels.delete(id);
     flashSuccess(c, `Label "${label.title}" dihapus.`);
     return redirect(c, "/studio/labels");
   });
@@ -85,7 +85,7 @@ export function labelController(db: Db) {
   // Admin boleh semua dokumen; contributor hanya miliknya.
   app.post("/documents/:id/labels", requireAuth(db), async (c) => {
     const user = currentUser(c);
-    const doc = projects.findById(c.req.param("id") ?? "");
+    const doc = await projects.findById(c.req.param("id") ?? "");
     if (!doc) {
       flashError(c, "Dokumen tidak ditemukan.");
       return redirect(c, "/studio/documents");
@@ -103,10 +103,10 @@ export function labelController(db: Db) {
       .filter(Boolean);
 
     // Hanya simpan id yang benar-benar ada (jaga dari input liar).
-    const valid = new Set(labels.listWithCount().map((l) => l.id));
+    const valid = new Set((await labels.listWithCount()).map((l) => l.id));
     const ids = picked.filter((id) => valid.has(id));
 
-    labels.setFor(doc.id, ids);
+    await labels.setFor(doc.id, ids);
     flashSuccess(
       c,
       ids.length === 0

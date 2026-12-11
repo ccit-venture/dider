@@ -14,15 +14,15 @@ function currentUser(c: Context): PublicUser | null {
 export function accountController(db: Db) {
   const app = new Hono();
 
-  if (!db.sqlite) {
+  if (!db.adapter) {
     app.all("*", (c) => c.text("mode supabase belum diimplementasikan", 501));
     return app;
   }
 
-  const users = new UserModel(db.sqlite);
+  const users = new UserModel(db.adapter);
 
   // GET /studio/accounts — daftar akun + jumlah dokumen (search, filter peran, pagination)
-  app.get("/accounts", requireAdmin(db), (c) => {
+  app.get("/accounts", requireAdmin(db), async (c) => {
     const q = (c.req.query("q") ?? "").trim();
     const rawRole = c.req.query("role");
     const role: Role | "all" =
@@ -32,18 +32,22 @@ export function accountController(db: Db) {
     const pagination = buildPagination({
       pageRaw: c.req.query("page"),
       perRaw: c.req.query("per"),
-      total: users.count(filter),
+      total: await users.count(filter),
       baseUrl: "/studio/accounts",
       params: { q, role: role === "all" ? undefined : role },
     });
 
     return view(c, "studio/accounts/index", {
-      accounts: users.list({ ...filter, limit: pagination.per, offset: pageOffset(pagination) }),
+      accounts: await users.list({
+        ...filter,
+        limit: pagination.per,
+        offset: pageOffset(pagination),
+      }),
       currentUserId: currentUser(c)?.id ?? null,
       pagination,
       q,
       role,
-      summary: users.countByRole(),
+      summary: await users.countByRole(),
     });
   });
 
@@ -58,14 +62,14 @@ export function accountController(db: Db) {
       return redirect(c, "/studio/accounts");
     }
 
-    const target = users.findPublic(id);
+    const target = await users.findPublic(id);
     if (!target) {
       flashError(c, "Akun tidak ditemukan.");
       return redirect(c, "/studio/accounts");
     }
 
     // Jangan sampai admin terakhir hilang (tidak ada yang bisa mengelola lagi).
-    if (target.role === "admin" && role === "contributor" && users.countAdmins() <= 1) {
+    if (target.role === "admin" && role === "contributor" && (await users.countAdmins()) <= 1) {
       flashError(c, "Tidak bisa menurunkan admin terakhir. Angkat admin lain dulu.");
       return redirect(c, "/studio/accounts");
     }
@@ -79,7 +83,7 @@ export function accountController(db: Db) {
       return redirect(c, "/studio/accounts");
     }
 
-    users.setRole(id, role);
+    await users.setRole(id, role);
     flashSuccess(c, `Peran ${target.username} diubah menjadi ${role}.`);
     return redirect(c, "/studio/accounts");
   });
@@ -91,7 +95,7 @@ export function accountController(db: Db) {
     const password = String(body.password ?? "");
     const confirmation = String(body.password_confirm ?? "");
 
-    const target = users.findPublic(id);
+    const target = await users.findPublic(id);
     if (!target) {
       flashError(c, "Akun tidak ditemukan.");
       return redirect(c, "/studio/accounts");
