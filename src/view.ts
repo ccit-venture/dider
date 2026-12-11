@@ -1,16 +1,32 @@
 import { Eta } from "eta";
-import path from "path";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import type { PublicUser } from "./models/user.model";
 
-/** Instansi Eta — template engine (Blade/EJS-like). View di folder `views/`. */
-const eta = new Eta({
-  views: path.join(import.meta.dir, "..", "views"),
-  defaultExtension: ".eta.html",
-  cache: false,
-  autoEscape: true,
-});
+/**
+ * Sumber template: filesystem (Bun) atau objek in-memory (Cloudflare Workers).
+ * `resolvePath` mengubah nama template jadi key, `readFile` mengambil isinya.
+ */
+export interface ViewLoader {
+  resolvePath(template: string): string;
+  readFile(path: string): string;
+}
+
+let eta = new Eta({ autoEscape: true, cache: false });
+let configured = false;
+
+/**
+ * Pasang loader template. Dipanggil sekali oleh entry point:
+ * - `src/index.ts`      → `fsViewLoader()` (Bun)
+ * - `src/worker.ts`     → `memoryViewLoader(views)` (Workers)
+ * - `test/helpers.ts`   → `fsViewLoader()`
+ */
+export function configureViews(loader: ViewLoader, opts: { cache?: boolean } = {}) {
+  eta = new Eta({ autoEscape: true, cache: opts.cache ?? false });
+  eta.resolvePath = (template: string) => loader.resolvePath(template);
+  eta.readFile = (path: string) => loader.readFile(path);
+  configured = true;
+}
 
 export type Flash = { type: "success" | "error"; message: string } | null;
 
@@ -33,6 +49,9 @@ export function view(
   template: string,
   data: Record<string, unknown> = {}
 ) {
+  if (!configured) {
+    throw new Error("View loader belum dikonfigurasi — panggil configureViews() di entry point.");
+  }
   const user = c.get("user" as never) as PublicUser | null;
   const flash = c.get("flash" as never) as Flash;
   return c.html(

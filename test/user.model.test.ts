@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { UserModel } from "../src/models/user.model";
-import { createTestDb } from "./helpers";
+import { createTestDb, testAdapter } from "./helpers";
 
 describe("UserModel", () => {
   test("create → findPublic tanpa bocor password_hash", async () => {
     const db = createTestDb();
-    const users = new UserModel(db);
+    const users = new UserModel(testAdapter(db));
 
     const id = await users.create("admin", "rahasia123", "Admin Dider");
-    const pub = users.findPublic(id) as Record<string, unknown> | null;
+    const pub = (await users.findPublic(id)) as Record<string, unknown> | null;
 
     expect(pub?.username).toBe("admin");
     expect(pub?.full_name).toBe("Admin Dider");
@@ -17,7 +17,7 @@ describe("UserModel", () => {
 
   test("verifyPassword: benar → userId, salah/unknown → null", async () => {
     const db = createTestDb();
-    const users = new UserModel(db);
+    const users = new UserModel(testAdapter(db));
 
     await users.create("admin", "rahasia123");
 
@@ -28,7 +28,7 @@ describe("UserModel", () => {
 
   test("username duplikat ditolak (UNIQUE)", async () => {
     const db = createTestDb();
-    const users = new UserModel(db);
+    const users = new UserModel(testAdapter(db));
 
     await users.create("admin", "rahasia123");
     let threw = false;
@@ -40,9 +40,9 @@ describe("UserModel", () => {
     expect(threw).toBe(true);
   });
 
-  test("findPublic null untuk id tidak dikenal", () => {
+  test("findPublic null untuk id tidak dikenal", async () => {
     const db = createTestDb();
-    const users = new UserModel(db);
-    expect(users.findPublic("id-ngasal")).toBeNull();
+    const users = new UserModel(testAdapter(db));
+    expect(await users.findPublic("id-ngasal")).toBeNull();
   });
 });

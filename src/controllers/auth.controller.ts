@@ -7,18 +7,18 @@ import {
   redirectIfAuthenticated,
   requireAuth,
 } from "../middleware/auth.middleware";
-import { view, redirect, flashSuccess, flashError } from "../view";
+import { view, redirect, flashSuccess } from "../view";
 
 /** Controller web: /studio/auth — register, login, logout (form POST). */
 export function authController(db: Db) {
   const app = new Hono();
 
-  if (!db.sqlite) {
+  if (!db.adapter) {
     app.all("*", (c) => c.text("mode supabase belum diimplementasikan", 501));
     return app;
   }
 
-  const users = new UserModel(db.sqlite);
+  const users = new UserModel(db.adapter);
 
   app.get("/login", redirectIfAuthenticated(db), (c) =>
     view(c, "studio/auth/login", { errors: null, old: {} })
@@ -55,7 +55,7 @@ export function authController(db: Db) {
     const errors: string[] = [];
     if (!username || username.length < 3) errors.push("Username minimal 3 karakter.");
     if (!password || password.length < 6) errors.push("Password minimal 6 karakter.");
-    if (users.findByUsername(username)) errors.push("Username sudah dipakai.");
+    if (await users.findByUsername(username)) errors.push("Username sudah dipakai.");
 
     if (errors.length) {
       return view(c, "studio/auth/register", {
@@ -70,8 +70,8 @@ export function authController(db: Db) {
     return redirect(c, "/studio");
   });
 
-  app.post("/logout", requireAuth(db), (c) => {
-    destroySession(c, db);
+  app.post("/logout", requireAuth(db), async (c) => {
+    await destroySession(c, db);
     flashSuccess(c, "Berhasil logout.");
     return redirect(c, "/");
   });

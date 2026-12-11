@@ -10,3 +10,11 @@ uploads
 public/style.css
 README.md
 test
+docs
+deploy
+.github
+migrations
+wrangler.jsonc
+scripts
+src/generated
+public/vendor

@@ -6,7 +6,15 @@
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "dev:css": "bunx @tailwindcss/cli -i src/styles/input.css -o public/style.css --watch",
+    "dev:worker": "bun run build:views && bunx wrangler dev",
     "build:css": "bunx @tailwindcss/cli -i src/styles/input.css -o public/style.css",
+    "build:views": "bun run scripts/build-views.ts",
+    "build:vendor": "bun run scripts/build-vendor.ts",
+    "build:assets": "bun run build:css && bun run build:vendor && bun run build:views",
+    "build": "bun run build:assets",
+    "deploy:worker": "bun run build:assets && bunx wrangler deploy",
+    "db:migrate:local": "bunx wrangler d1 execute dider-db --local --file=migrations/0001_init.sql",
+    "db:migrate:remote": "bunx wrangler d1 execute dider-db --remote --file=migrations/0001_init.sql",
     "start": "bun run src/index.ts",
     "test": "bun test"
   },
@@ -19,6 +27,7 @@
   "devDependencies": {
     "@tailwindcss/cli": "^4",
     "@types/bun": "latest",
-    "tailwindcss": "^4"
+    "tailwindcss": "^4",
+    "wrangler": "^4.173.1"
   }
 }

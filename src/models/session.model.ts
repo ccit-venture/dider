@@ -1,36 +1,40 @@
 import { randomUUID } from "crypto";
-import type { Database } from "bun:sqlite";
+import type { DbAdapter } from "../db/types";
 
 const SESSION_TTL_DAYS = 7;
 
 /** Model: tabel sessions — session cookie (berlaku 7 hari). */
 export class SessionModel {
-  constructor(private db: Database) {}
+  constructor(private db: DbAdapter) {}
 
   /** Buat session baru, return sid. Sekalian bersihkan session kedaluwarsa. */
-  create(userId: string): string {
-    this.db
-      .query(`DELETE FROM sessions WHERE created_at <= datetime('now', '-${SESSION_TTL_DAYS} days')`)
+  async create(userId: string): Promise<string> {
+    await this.db
+      .prepare(
+        `DELETE FROM sessions WHERE created_at <= datetime('now', '-${SESSION_TTL_DAYS} days')`
+      )
       .run();
     const sid = randomUUID();
-    this.db
-      .query("INSERT INTO sessions (id, user_id) VALUES (?, ?)")
-      .run(sid, userId);
+    await this.db
+      .prepare("INSERT INTO sessions (id, user_id) VALUES (?, ?)")
+      .bind(sid, userId)
+      .run();
     return sid;
   }
 
   /** Cari userId dari sid; null kalau tidak ada atau sudah kedaluwarsa. */
-  findBySid(sid: string): string | null {
-    const row = this.db
-      .query(
+  async findBySid(sid: string): Promise<string | null> {
+    const row = await this.db
+      .prepare(
         `SELECT user_id FROM sessions WHERE id = ? AND created_at > datetime('now', '-${SESSION_TTL_DAYS} days')`
       )
-      .get(sid) as { user_id: string } | null;
+      .bind(sid)
+      .first<{ user_id: string }>();
     return row?.user_id ?? null;
   }
 
   /** Hapus session (logout). */
-  delete(sid: string) {
-    this.db.query("DELETE FROM sessions WHERE id = ?").run(sid);
+  async delete(sid: string): Promise<void> {
+    await this.db.prepare("DELETE FROM sessions WHERE id = ?").bind(sid).run();
   }
 }

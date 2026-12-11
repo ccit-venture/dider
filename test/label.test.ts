@@ -6,6 +6,7 @@ import { slugify } from "../src/lib/slug";
 import {
   createTestApp,
   createTestDb,
+  testAdapter,
   cookieFrom,
   formHeaders,
   formPostHeaders,
@@ -57,39 +58,39 @@ function cleanup(...ids: string[]) {
 }
 
 describe("Label — model", () => {
-  test("create: slug dari title, duplikat (case-insensitive) ditolak", () => {
+  test("create: slug dari title, duplikat (case-insensitive) ditolak", async () => {
     const db = createTestDb();
-    const labels = new LabelModel(db);
+    const labels = new LabelModel(testAdapter(db));
 
-    const a = labels.create("Profil Prodi");
+    const a = await labels.create("Profil Prodi");
     expect(a?.slug).toBe("profil-prodi");
 
-    expect(labels.create("profil prodi")).toBeNull();
-    expect(labels.create("  PROFIL PRODI ")).toBeNull();
-    expect(labels.create("   ")).toBeNull();
+    expect(await labels.create("profil prodi")).toBeNull();
+    expect(await labels.create("  PROFIL PRODI ")).toBeNull();
+    expect(await labels.create("   ")).toBeNull();
 
-    expect(labels.listWithCount().length).toBe(1);
+    expect((await labels.listWithCount()).length).toBe(1);
   });
 
-  test("setFor mengganti seluruh label dokumen, delete melepas relasi", () => {
+  test("setFor mengganti seluruh label dokumen, delete melepas relasi", async () => {
     const db = createTestDb();
-    const labels = new LabelModel(db);
-    const projects = new ProjectModel(db);
+    const labels = new LabelModel(testAdapter(db));
+    const projects = new ProjectModel(testAdapter(db));
 
-    const l1 = labels.create("Kegiatan Mahasiswa")!;
-    const l2 = labels.create("Alumni")!;
-    const id = projects.create("Majalah Label", "uploads/x.pdf");
+    const l1 = (await labels.create("Kegiatan Mahasiswa"))!;
+    const l2 = (await labels.create("Alumni"))!;
+    const id = await projects.create("Majalah Label", "uploads/x.pdf");
 
-    labels.setFor(id, [l1.id, l2.id]);
-    expect([...labels.idsForMany([id]).get(id)!].sort()).toEqual([l1.id, l2.id].sort());
+    await labels.setFor(id, [l1.id, l2.id]);
+    expect([...(await labels.idsForMany([id])).get(id)!].sort()).toEqual([l1.id, l2.id].sort());
 
     // Ganti dengan satu label saja
-    labels.setFor(id, [l2.id]);
-    expect([...labels.idsFor(id)]).toEqual([l2.id]);
+    await labels.setFor(id, [l2.id]);
+    expect([...(await labels.idsFor(id))]).toEqual([l2.id]);
 
-    labels.delete(l2.id);
-    expect(labels.idsFor(id)).toEqual([]);
-    expect(projects.findById(id)).not.toBeNull(); // dokumen tetap utuh
+    await labels.delete(l2.id);
+    expect(await labels.idsFor(id)).toEqual([]);
+    expect(await projects.findById(id)).not.toBeNull(); // dokumen tetap utuh
   });
 });
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type { Database } from "bun:sqlite";
+import type { DbAdapter } from "../db/types";
 import { slugify } from "../lib/slug";
 
 /** Status dokumen — satu-satunya penentu tampil/tidaknya dokumen. */
@@ -63,15 +63,15 @@ const SHELF_SELECT = `
 
 /** Model: tabel projects — dokumen PDF yang di-upload. */
 export class ProjectModel {
-  constructor(private db: Database) {}
+  constructor(private db: DbAdapter) {}
 
   /** Daftar dokumen terbit (default), terbaru dulu. */
-  list(): ProjectSummary[] {
+  async list(): Promise<ProjectSummary[]> {
     return this.search({ status: "published" });
   }
 
   /** Daftar dokumen terbit milik satu user (dipakai contributor). */
-  listByUploader(uploaderId: string): ProjectSummary[] {
+  async listByUploader(uploaderId: string): Promise<ProjectSummary[]> {
     return this.search({ status: "published", uploaderId });
   }
 
@@ -79,47 +79,44 @@ export class ProjectModel {
    * Ringkasan untuk dashboard studio, dihitung per status.
    * uploaderId opsional — contributor hanya melihat angkanya sendiri.
    */
-  stats(uploaderId?: string | null): {
+  async stats(uploaderId?: string | null): Promise<{
     published: number;
     archived: number;
     trashed: number;
     views: number;
-  } {
+  }> {
     const scope = uploaderId ? " AND uploader_id = ?" : "";
     const params = uploaderId ? [uploaderId] : [];
-    const rows = this.db
-      .query(`SELECT status, COUNT(*) AS c FROM projects WHERE 1=1${scope} GROUP BY status`)
-      .all(...params) as { status: Status; c: number }[];
+    const rows = await this.db
+      .prepare(`SELECT status, COUNT(*) AS c FROM projects WHERE 1=1${scope} GROUP BY status`)
+      .bind(...params)
+      .all<{ status: Status; c: number }>();
     const byStatus = { published: 0, archived: 0, trashed: 0 } as Record<Status, number>;
     for (const r of rows) byStatus[r.status] = r.c;
-    const views = this.db
-      .query(
+    const views = await this.db
+      .prepare(
         `SELECT COALESCE(SUM(views), 0) AS v FROM projects WHERE status = 'published'${scope}`
       )
-      .get(...params) as { v: number };
+      .bind(...params)
+      .first<{ v: number }>();
     return {
       published: byStatus.published ?? 0,
       archived: byStatus.archived ?? 0,
       trashed: byStatus.trashed ?? 0,
-      views: views.v,
+      views: views?.v ?? 0,
     };
   }
 
   /** Dokumen terbaru, dibatasi limit (untuk dashboard). */
-  recent(limit = 5, uploaderId?: string | null): ProjectSummary[] {
+  async recent(limit = 5, uploaderId?: string | null): Promise<ProjectSummary[]> {
     return this.search({ status: "published", uploaderId, limit });
   }
 
   /** Daftar dokumen untuk rak: sort 'latest' (terbaru) atau 'popular' (paling dibaca). */
-  listShelf(sort: ShelfSort = "latest"): ProjectSummary[] {
+  async listShelf(sort: ShelfSort = "latest"): Promise<ProjectSummary[]> {
     return this.search({ sort });
   }
 
-  /**
-   * Pencarian + filter untuk halaman explore publik.
-   * sort: 'latest' (terbaru) | 'popular' (paling dibaca) | 'oldest' (terlama).
-   * q: kata kunci pada judul dokumen / nama uploader.
-   */
   /** WHERE + parameter bersama untuk search() dan count(). */
   private filter(opts: SearchOptions): { where: string; params: (string | number)[] } {
     // Default 'published' (fail-closed): query publik tidak boleh bocor arsip/trash.
@@ -145,7 +142,7 @@ export class ProjectModel {
     return { where, params };
   }
 
-  search(opts: SearchOptions = {}): ProjectSummary[] {
+  async search(opts: SearchOptions = {}): Promise<ProjectSummary[]> {
     const sort = opts.sort ?? "latest";
     let orderBy = "p.updated_at DESC";
     if (sort === "popular") orderBy = "p.views DESC, p.updated_at DESC";
@@ -158,111 +155,126 @@ export class ProjectModel {
       sql += " LIMIT ? OFFSET ?";
       params.push(opts.limit, opts.offset ?? 0);
     }
-    return this.db.query(sql).all(...params) as ProjectSummary[];
+    return this.db
+      .prepare(sql)
+      .bind(...params)
+      .all<ProjectSummary>();
   }
 
   /** Jumlah dokumen yang cocok dengan filter (untuk pagination). */
-  count(opts: SearchOptions = {}): number {
+  async count(opts: SearchOptions = {}): Promise<number> {
     const { where, params } = this.filter(opts);
-    const row = this.db
-      .query(
+    const row = await this.db
+      .prepare(
         `SELECT COUNT(*) AS c FROM projects p LEFT JOIN users u ON u.id = p.uploader_id WHERE ${where}`
       )
-      .get(...params) as { c: number };
-    return row.c;
+      .bind(...params)
+      .first<{ c: number }>();
+    return row?.c ?? 0;
   }
 
   /** Daftar dokumen di trash, terbaru di-trash dulu. */
-  listTrashed(uploaderId?: string | null): ProjectSummary[] {
+  async listTrashed(uploaderId?: string | null): Promise<ProjectSummary[]> {
     return this.search({ status: "trashed", uploaderId, sort: "trashed" });
   }
 
   /** Ambil satu dokumen lengkap (termasuk yang di-trash + nama uploader). */
-  findById(id: string): (Project & { uploader: string | null }) | null {
+  async findById(id: string): Promise<(Project & { uploader: string | null }) | null> {
     return this.db
-      .query(`${SHELF_SELECT} WHERE p.id = ?`)
-      .get(id) as (Project & { uploader: string | null }) | null;
+      .prepare(`${SHELF_SELECT} WHERE p.id = ?`)
+      .bind(id)
+      .first<Project & { uploader: string | null }>();
   }
 
   /** Ambil dokumen lewat slug publik (/read/:slug). */
-  findBySlug(slug: string): (Project & { uploader: string | null }) | null {
+  async findBySlug(slug: string): Promise<(Project & { uploader: string | null }) | null> {
     return this.db
-      .query(`${SHELF_SELECT} WHERE p.slug = ?`)
-      .get(slug) as (Project & { uploader: string | null }) | null;
+      .prepare(`${SHELF_SELECT} WHERE p.slug = ?`)
+      .bind(slug)
+      .first<Project & { uploader: string | null }>();
   }
 
   /** Slug unik untuk judul baru; tambah akhiran angka kalau sudah dipakai. */
-  uniqueSlug(title: string): string {
+  async uniqueSlug(title: string): Promise<string> {
     const base = slugify(title);
-    const taken = (s: string) =>
-      Boolean(this.db.query("SELECT 1 FROM projects WHERE slug = ?").get(s));
     let slug = base;
     let n = 2;
-    while (taken(slug)) slug = `${base}-${n++}`;
+    while (
+      await this.db.prepare("SELECT 1 AS x FROM projects WHERE slug = ?").bind(slug).first<{
+        x: number;
+      }>()
+    ) {
+      slug = `${base}-${n++}`;
+    }
     return slug;
   }
 
-  /** Simpan dokumen baru (PDF sudah ditulis ke uploads/), return id. */
-  create(
+  /** Simpan dokumen baru (file sudah disimpan lewat Storage), return id. */
+  async create(
     title: string,
     pdfPath: string,
     id: string = randomUUID(),
     uploaderId: string | null = null
-  ): string {
-    this.db
-      .query(
+  ): Promise<string> {
+    await this.db
+      .prepare(
         "INSERT INTO projects (id, title, slug, pdf_path, category, uploader_id) VALUES (?, ?, ?, ?, 'latest', ?)"
       )
-      .run(id, title, this.uniqueSlug(title), pdfPath, uploaderId);
+      .bind(id, title, await this.uniqueSlug(title), pdfPath, uploaderId)
+      .run();
     return id;
   }
 
   /** Tambah hitungan tampil (dipanggil saat dokumen dibuka di reader). */
-  incrementViews(id: string) {
-    this.db.query("UPDATE projects SET views = views + 1 WHERE id = ?").run(id);
+  async incrementViews(id: string): Promise<void> {
+    await this.db.prepare("UPDATE projects SET views = views + 1 WHERE id = ?").bind(id).run();
   }
 
   /**
    * Arsipkan: sembunyikan dari publik tanpa menghapus.
    * archived_at disimpan sebagai jejak waktu (dipakai juga saat restore).
    */
-  archive(id: string) {
-    this.db
-      .query(
+  async archive(id: string): Promise<void> {
+    await this.db
+      .prepare(
         "UPDATE projects SET status = 'archived', archived_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND status = 'published'"
       )
-      .run(id);
+      .bind(id)
+      .run();
   }
 
   /** Terbitkan lagi dari arsip. */
-  publish(id: string) {
-    this.db
-      .query(
+  async publish(id: string): Promise<void> {
+    await this.db
+      .prepare(
         "UPDATE projects SET status = 'published', archived_at = NULL, updated_at = datetime('now') WHERE id = ? AND status = 'archived'"
       )
-      .run(id);
+      .bind(id)
+      .run();
   }
 
   /** Soft delete (masuk trash). archived_at DIBIARKAN agar restore tahu tujuan. */
-  softDelete(id: string) {
-    this.db
-      .query(
+  async softDelete(id: string): Promise<void> {
+    await this.db
+      .prepare(
         "UPDATE projects SET status = 'trashed', deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND status != 'trashed'"
       )
-      .run(id);
+      .bind(id)
+      .run();
   }
 
   /** Restore dari trash → kembali ke 'archived' bila sebelumnya diarsipkan. */
-  restore(id: string) {
-    this.db
-      .query(
+  async restore(id: string): Promise<void> {
+    await this.db
+      .prepare(
         "UPDATE projects SET status = CASE WHEN archived_at IS NOT NULL THEN 'archived' ELSE 'published' END, deleted_at = NULL, updated_at = datetime('now') WHERE id = ? AND status = 'trashed'"
       )
-      .run(id);
+      .bind(id)
+      .run();
   }
 
   /** Hard delete: hapus baris permanen (file dihapus oleh controller). */
-  delete(id: string) {
-    this.db.query("DELETE FROM projects WHERE id = ?").run(id);
+  async delete(id: string): Promise<void> {
+    await this.db.prepare("DELETE FROM projects WHERE id = ?").bind(id).run();
   }
 }
