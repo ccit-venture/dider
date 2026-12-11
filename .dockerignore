@@ -13,7 +13,6 @@ test
 docs
 deploy
 .github
-migrations
 wrangler.jsonc
 scripts
 src/generated

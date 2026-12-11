@@ -17,6 +17,8 @@ BASE="http://127.0.0.1:${PORT}"
 LOG="$(mktemp -t wrangler-smoke.XXXXXX.log)"
 JAR="$(mktemp -t smoke-cookies.XXXXXX)"
 PDF="$(mktemp -t smoke.XXXXXX.pdf)"
+LIST_FILE="$(mktemp -t smoke-list.XXXXXX.html)"
+READER_FILE="$(mktemp -t smoke-reader.XXXXXX.html)"
 WRANGLER_LOG="${LOG}"
 export WRANGLER_HIDE_BANNER=true
 
@@ -30,7 +32,7 @@ cleanup() {
     echo "--- log wrangler (tail 80) ---"
     tail -80 "${WRANGLER_LOG}" || true
   fi
-  rm -f "${JAR}" "${PDF}" "${WRANGLER_LOG}"
+  rm -f "${JAR}" "${PDF}" "${LIST_FILE}" "${READER_FILE}" "${WRANGLER_LOG}"
   exit "$code"
 }
 trap cleanup EXIT
@@ -93,6 +95,11 @@ expect 200 "/studio" -b "${JAR}"
 expect 200 "/studio/documents" -b "${JAR}"
 expect 200 "/studio/labels" -b "${JAR}"
 
+# Catatan: JANGAN memakai `printf ... | grep -q` untuk memeriksa body halaman.
+# `grep -q` berhenti di kecocokan pertama, `printf` lalu kena SIGPIPE, dan dengan
+# `set -o pipefail` pipeline dianggap GAGAL (exit 141) → test gagal acak di CI.
+# Semua pemeriksaan body memakai file + `grep -m1` tanpa pipeline.
+
 # --- 6. Upload PDF → R2 -----------------------------------------------------
 printf '%%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' > "${PDF}"
 got="$(curl -s -o /dev/null -w '%{http_code}' -b "${JAR}" -X POST "${BASE}/studio/documents" \
@@ -101,15 +108,23 @@ got="$(curl -s -o /dev/null -w '%{http_code}' -b "${JAR}" -X POST "${BASE}/studi
 [ "$got" = "302" ] || fail "upload PDF → ${got}, seharusnya 302"
 echo "ok  POST /studio/documents → 302"
 
-LIST="$(curl -s -b "${JAR}" "${BASE}/studio/documents")"
-SLUG="$(printf '%s' "${LIST}" | grep -o 'data-doc-slug="[^"]*"' | head -1 | cut -d'"' -f2)"
-[ -n "${SLUG}" ] || fail "dokumen hasil upload tidak muncul di /studio/documents"
+curl -s -b "${JAR}" -o "${LIST_FILE}" "${BASE}/studio/documents"
+SLUG="$(grep -o -m1 'data-doc-slug="[^"]*"' "${LIST_FILE}" || true)"
+SLUG="${SLUG#data-doc-slug=\"}"
+SLUG="${SLUG%\"}"
+[ -n "${SLUG}" ] || fail "dokumen hasil upload tidak muncul di /studio/documents ($(wc -c < "${LIST_FILE}") byte)"
 echo "ok  dokumen terdaftar: ${SLUG}"
 
 # --- 7. Reader + file dari R2 ----------------------------------------------
-READER="$(curl -s "${BASE}/read/${SLUG}")"
-printf '%s' "${READER}" | grep -q 'id="reader"' || fail "/read/${SLUG} tidak memuat reader"
-PDF_URL="$(printf '%s' "${READER}" | grep -o '/uploads/[A-Za-z0-9._-]*\.pdf' | head -1)"
+READER_STATUS="$(curl -s -o "${READER_FILE}" -w '%{http_code}' "${BASE}/read/${SLUG}")"
+if ! grep -q 'id="reader"' "${READER_FILE}"; then
+  # Diagnostik: kalau gagal, tampilkan status + potongan body di log CI.
+  echo "--- /read/${SLUG}: status ${READER_STATUS}, $(wc -c < "${READER_FILE}") byte ---" >&2
+  head -c 600 "${READER_FILE}" >&2 || true
+  echo >&2
+  fail "/read/${SLUG} tidak memuat reader"
+fi
+PDF_URL="$(grep -o -m1 '/uploads/[A-Za-z0-9._-]*\.pdf' "${READER_FILE}" || true)"
 [ -n "${PDF_URL}" ] || fail "URL PDF tidak ada di halaman reader"
 echo "ok  GET /read/${SLUG} → reader"
 
