@@ -12,6 +12,11 @@
     "binding": "ASSETS"
   },
 
+  // Domain publik. Zona `ccitventure.my.id` ada di akun ini, jadi custom domain
+  // bisa dipasang langsung (sertifikat SSL dibuat otomatis oleh Cloudflare).
+  // `workers.dev` tetap aktif sebagai cadangan.
+  "routes": [{ "pattern": "dider.ccitventure.my.id", "custom_domain": true }],
+
   // Subdomain publik: https://dider.pub5.workers.dev
   // Preview URL dimatikan supaya daftar origin CSRF tidak perlu ditebak —
   // alamat preview berubah tiap versi (`<versi>-dider.pub5.workers.dev`).
@@ -41,7 +46,7 @@
   // Kalau nanti pakai custom domain, TAMBAHKAN origin itu di sini (jangan
   // hapus yang lama selama masa transisi), lalu deploy ulang.
   "vars": {
-    "CSRF_ORIGIN": "https://dider.pub5.workers.dev,http://localhost:8787,http://localhost:3000"
+    "CSRF_ORIGIN": "https://dider.ccitventure.my.id,https://dider.pub5.workers.dev,http://localhost:8787,http://localhost:3000"
   },
 
   "observability": {
