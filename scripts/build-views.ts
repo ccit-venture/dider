@@ -1,16 +1,29 @@
 /**
- * Bundel semua template Eta menjadi satu modul TypeScript.
+ * Kompilasi semua template Eta menjadi **fungsi JS murni** di build time.
  *
- * Kenapa: Cloudflare Workers tidak punya filesystem, jadi template Eta di folder
- * `views/` tidak bisa dibaca saat runtime. Skrip ini menanamkan isi template ke
- * `src/generated/views.ts` yang ikut ter-bundle.
+ * Kenapa precompile (bukan sekadar menanam string template)?
+ * Eta mengompilasi template saat runtime dengan `new Function(...)`, dan
+ * Cloudflare Workers **melarang code generation**
+ * (`EvalError: Code generation from strings disallowed`). Jadi kalau yang
+ * ditanam hanya string sumber, setiap halaman HTML akan 500 di Workers.
+ *
+ * Skrip ini memakai `eta.compileToString()` (aman, tanpa `new Function`) lalu
+ * membungkus body hasilnya menjadi `function (it, options) { ... }`. Hasilnya
+ * `src/generated/views.ts` yang di-commit dan dibaca `view-loader.precompiled.ts`.
  *
  * Jalankan: `bun run build:views`
- * (juga dipanggil sebelum `wrangler deploy` dan di CI)
+ * (juga dipanggil sebelum `wrangler deploy` lewat `build:assets`, dan di CI)
  */
+import { Eta } from "eta";
 import { Glob } from "bun";
 
 const OUT = "src/generated/views.ts";
+
+/**
+ * Konfigurasi Eta saat kompilasi HARUS sama dengan konfigurasi saat render
+ * (lihat `configureViews` di `src/view.ts`), kalau tidak output berbeda.
+ */
+const eta = new Eta({ autoEscape: true, useWith: false, cache: false });
 
 const glob = new Glob("views/**/*.eta.html");
 const files: string[] = [];
@@ -22,20 +35,36 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-const templates: Record<string, string> = {};
-for (const file of files) {
+const entries: { key: string; id: string; body: string }[] = [];
+
+for (const [index, file] of files.entries()) {
   // key relatif terhadap views/, mis. "layouts/studio.eta.html"
-  templates[file.replace(/^views\//, "")] = await Bun.file(file).text();
+  const key = file.replace(/^views\//, "");
+  const source = await Bun.file(file).text();
+  // Body fungsi (bukan fungsi) — aman dari `new Function`.
+  const body = eta.compileToString(source, { async: false });
+  entries.push({ key, id: `t${index}`, body });
 }
 
-const banner = `// AUTO-GENERATED oleh scripts/build-views.ts — JANGAN diedit manual.
+const header = `// AUTO-GENERATED oleh scripts/build-views.ts — JANGAN diedit manual.
 // Regenerasi: bun run build:views
-// Dipakai src/worker.ts (Cloudflare Workers, tanpa filesystem).
+//
+// Template Eta sudah DIKOMPILASI menjadi fungsi murni di build time. Ini wajib
+// untuk Cloudflare Workers, yang melarang \`new Function\` (Eta mengompilasi
+// template dengan cara itu saat runtime).
+// @ts-nocheck — kode hasil generate, bukan ditulis tangan.
+
+import type { TemplateFunction } from "eta";
 `;
 
-await Bun.write(
-  OUT,
-  `${banner}\nexport const views: Record<string, string> = ${JSON.stringify(templates, null, 0)};\n`
-);
+const definitions = entries
+  .map(({ id, body }) => `const ${id} = function (it, options) {${body}\n};`)
+  .join("\n\n");
 
-console.log(`build:views → ${OUT} (${files.length} template, ${Object.keys(templates).length} key)`);
+const registry = `\nexport const views: Record<string, TemplateFunction> = {\n${entries
+  .map(({ key, id }) => `  ${JSON.stringify(key)}: ${id},`)
+  .join("\n")}\n};\n`;
+
+await Bun.write(OUT, `${header}\n${definitions}\n${registry}`);
+
+console.log(`build:views → ${OUT} (${entries.length} template ter-precompile)`);

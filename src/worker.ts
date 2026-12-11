@@ -3,7 +3,7 @@ import type { ExecutionContext } from "hono";
 import { createApp } from "./app";
 import { d1Adapter } from "./db/d1";
 import { R2Storage } from "./lib/storage.r2";
-import { memoryViewLoader } from "./lib/view-loader.memory";
+import { precompiledViewLoader } from "./lib/view-loader.precompiled";
 import { configureViews } from "./view";
 import type { D1Database, R2Bucket } from "./lib/cf-types";
 import type { Db } from "./db";
@@ -12,15 +12,19 @@ import { views } from "./generated/views";
 /**
  * Entry point Cloudflare Workers.
  *
- * Template di-bundle ke `src/generated/views.ts` (`bun run build:views`) karena
- * Workers tidak punya filesystem. Database = D1, file PDF = R2.
+ * Template di-precompile ke `src/generated/views.ts` (`bun run build:views`)
+ * karena Workers tidak punya filesystem DAN melarang `new Function` (cara Eta
+ * mengompilasi template saat runtime). Database = D1, file PDF = R2.
  */
-configureViews(memoryViewLoader(views), { cache: true });
+configureViews(precompiledViewLoader(views));
 
 export interface Env {
   DB: D1Database;
   PDFS: R2Bucket;
-  /** Origin publik, mis. `https://dider.example.com` (CSRF). */
+  /**
+   * Origin yang diizinkan untuk form POST (CSRF), boleh daftar dipisah koma:
+   * `http://localhost:8787,https://dider.akun.workers.dev`.
+   */
   CSRF_ORIGIN?: string;
 }
 
@@ -35,7 +39,7 @@ function appFor(env: Env): Hono {
   const app = createApp({
     db,
     storage: new R2Storage(env.PDFS),
-    csrfOrigin: env.CSRF_ORIGIN,
+    csrfOrigins: env.CSRF_ORIGIN,
   });
   apps.set(env.DB, app);
   return app;
