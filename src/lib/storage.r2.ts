@@ -2,6 +2,9 @@ import type { Hono } from "hono";
 import type { R2Bucket } from "./cf-types";
 import type { Storage } from "./storage";
 
+/** Nama file yang diterima: `<uuid>.pdf` (tanpa `/`, tanpa `..`). */
+const SAFE_FILE = /^[A-Za-z0-9._-]+$/;
+
 /**
  * Storage R2 untuk Cloudflare Workers. key = `"uploads/<uuid>.pdf"`.
  *
@@ -28,9 +31,19 @@ export class R2Storage implements Storage {
 
   install(app: Hono): void {
     app.get("/uploads/:file", async (c) => {
-      const key = `uploads/${c.req.param("file")}`;
-      // Teruskan header Range apa adanya ke R2.
-      const obj = await this.bucket.get(key, { range: c.req.raw.headers });
+      const file = c.req.param("file");
+      if (!SAFE_FILE.test(file)) return c.notFound();
+
+      const key = `uploads/${file}`;
+      // Range HANYA diteruskan kalau klien memang memintanya. Kalau header
+      // Range selalu dikirim, R2 membalas potongan dan respons jadi 206 untuk
+      // permintaan biasa (melanggar HTTP: 206 hanya untuk permintaan ber-Range,
+      // dan mengacaukan cache/HEAD).
+      const rangeHeader = c.req.header("range");
+      const obj = await this.bucket.get(
+        key,
+        rangeHeader ? { range: c.req.raw.headers } : undefined
+      );
       if (!obj) return c.notFound();
 
       const headers = new Headers();
@@ -39,7 +52,7 @@ export class R2Storage implements Storage {
       headers.set("accept-ranges", "bytes");
       headers.set("cache-control", "public, max-age=3600");
 
-      if (obj.range) {
+      if (rangeHeader && obj.range) {
         const { offset, length } = obj.range;
         headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${obj.size}`);
         headers.set("content-length", String(length));

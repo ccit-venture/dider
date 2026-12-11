@@ -43,7 +43,7 @@ src/
 ├── index.ts                # entry runtime Bun (server, port 3000)
 ├── worker.ts               # entry runtime Cloudflare Workers (D1 + R2 + assets)
 ├── app.ts                  # createApp({ db, storage, csrfOrigin, installStatic })
-├── db.ts                   # initDb() Bun (sqlite) + migrate(); tipe Db di db/types.ts
+├── db.ts                   # initDb() Bun (sqlite) + migrate() dari migrations/0001_init.sql
 ├── static.bun.ts           # aset statis Bun: /vendor/* → node_modules, /public/*
 ├── db/
 │   ├── types.ts            # DbAdapter / DbStatement / Db (netral runtime)
@@ -55,11 +55,11 @@ src/
 │   ├── storage.local.ts    # fs uploads/ + serveStatic (Bun)
 │   ├── storage.r2.ts       # R2 + route /uploads/:file dengan HTTP Range
 │   ├── view-loader.fs.ts   # template Eta dari disk (Bun)
-│   ├── view-loader.memory.ts # template Eta dari bundle (Workers)
+│   ├── view-loader.precompiled.ts # template Eta ter-precompile (Workers)
 │   ├── cf-types.ts         # tipe minimal D1/R2 (tanpa @cloudflare/workers-types)
 │   ├── pagination.ts, slug.ts, view-name.ts
 ├── view.ts                 # configureViews() + helper view()/redirect()/flash*
-├── generated/views.ts      # AUTO-GENERATED: template Eta untuk Workers (di-commit)
+├── generated/views.ts      # AUTO-GENERATED: template Eta TERKOMPILASI (di-commit)
 ├── models/                 # MODEL — query SQL, SEMUA method async
 │   ├── user.model.ts       #   users (auth admin, peran)
 │   ├── session.model.ts    #   sessions
@@ -79,7 +79,8 @@ src/
 views/                      # VIEW — template Eta (layouts, partials, studio, homepage)
 public/                     # aset statis: style.css (build), page-flip.css, vendor/ (build)
 migrations/                 # skema SQL untuk D1 (Cloudflare)
-scripts/                    # build-views.ts (bundle template), build-vendor.ts (copy aset)
+scripts/                    # build-views.ts (precompile template), build-vendor.ts (copy aset),
+                            # smoke-worker.sh (uji runtime workerd + D1 + R2)
 wrangler.jsonc              # konfigurasi Workers: D1, R2, assets
 uploads/ · data/            # file PDF & SQLite lokal (gitignored)
 test/                       # unit test (bun test)
@@ -94,14 +95,26 @@ Batasnya:
 |---|---|---|
 | Database | `bun:sqlite` via `db/bun.ts` | D1 via `db/d1.ts` |
 | File PDF | filesystem via `storage.local.ts` | R2 via `storage.r2.ts` |
-| Template Eta | baca disk (`view-loader.fs.ts`) | bundle (`view-loader.memory.ts`) |
+| Template Eta | baca disk (`view-loader.fs.ts`) | fungsi ter-precompile (`view-loader.precompiled.ts`) |
 | Aset statis | `serveStatic` (`static.bun.ts`) | binding `assets` di `wrangler.jsonc` |
 | Password | argon2 (`Bun.password`) | PBKDF2 WebCrypto |
 
 Aturan: **kode bersama (models, controllers, middleware, app.ts) tidak boleh
 menyentuh `bun:*`, `fs`, atau `Bun.*`.** Tambahkan abstraksi di `src/lib/` bila
-butuh perilaku beda. Verifikasi cepat: `bunx wrangler deploy --dry-run` harus
-sukses, dan `bun test` tetap hijau.
+butuh perilaku beda. Verifikasi cepat: `bun run smoke:worker` (menjalankan worker
+sungguhan: halaman, register, upload ke R2, Range) dan `bun test` tetap hijau.
+
+**Template Eta wajib ter-precompile di Workers.** Eta mengompilasi template
+dengan `new Function`, dan Workers melarang code generation — kalau yang ditanam
+ke `src/generated/views.ts` hanya string sumber, semua halaman HTML jadi 500
+(`EvalError`). `scripts/build-views.ts` memakai `eta.compileToString()` lalu
+membungkus body jadi `function (it, options)`; `configureViews()` mendaftarkannya
+ke `eta.templatesSync` dan menyalakan `cache` supaya `readFile` tidak pernah
+dipanggil. Jangan kembalikan string mentah ke loader Workers.
+
+**CSRF origin bisa lebih dari satu.** `createApp({ csrfOrigins })` menerima string
+daftar dipisah koma (env `CSRF_ORIGIN`) — dibutuhkan karena satu aplikasi punya
+origin lokal, `*.workers.dev`, dan preview deployment yang subdomainnya acak.
 
 ## Konvensi Penamaan (identifier & URL = Bahasa Inggris)
 
@@ -220,7 +233,9 @@ Jangan kembalikan penamaan Indonesia untuk hal-hal di atas.
   diimplementasikan** — `adapter` null dan controller mengembalikan `501`.
   JANGAN hapus guard `if (!db.adapter)` ini.
 - CSRF: `hono/csrf` origin-check via `CSRF_ORIGIN` env (default
-  `http://localhost:3000`). Form POST dari origin lain → 403.
+  `http://localhost:3000`). Nilainya boleh **daftar dipisah koma** — biasanya
+  butuh lokal + `*.workers.dev` + origin preview (lihat `parseCsrfOrigins` di
+  `src/app.ts`). Form POST dari origin lain → 403.
 - **`.env`** TIDAK pernah di-commit (sudah di `.gitignore`). Cukup ikuti
   `.env.example`.
 
@@ -235,9 +250,10 @@ bun run dev:css    # terminal 2: compile Tailwind (watch)
 Cloudflare Workers (D1 + R2):
 
 ```bash
-bun run build:views     # bundle template Eta → src/generated/views.ts
+bun run build:views     # precompile template Eta → src/generated/views.ts
 bun run build:vendor    # copy pdfjs & page-flip → public/vendor
-bun run dev:worker      # wrangler dev (D1/R2 lokal)
+bun run dev:worker      # wrangler dev di :8787 (D1/R2 lokal)
+bun run smoke:worker    # uji runtime workerd: halaman, register, upload, Range
 bun run deploy:worker   # build aset + wrangler deploy
 ```
 
@@ -275,6 +291,13 @@ benar. Request test form POST wajib menyertakan header
 - **Import `fs`/`path`/`Bun` di kode yang ikut worker** — jalur Workers tidak
   punya filesystem. Yang Bun-only: `src/index.ts`, `src/db.ts`, `src/db/bun.ts`,
   `src/static.bun.ts`, `src/lib/storage.local.ts`, `src/lib/view-loader.fs.ts`.
+- **Menanam string template ke `src/generated/views.ts`** — Eta akan mengompilasi
+  dengan `new Function` dan Workers menolak (`EvalError`), semua halaman 500.
+  Pakai `eta.compileToString()` (lihat `scripts/build-views.ts`) dan
+  `view-loader.precompiled.ts`. Jangan lupa `bun run build:views` setiap kali
+  `views/` berubah — CI & `bun run smoke:worker` akan menangkap kalau lupa.
+- **Mengira `wrangler deploy --dry-run` cukup** — itu hanya cek bundling. Bug
+  runtime (EvalError, binding D1/R2, 500) hanya tertangkap `bun run smoke:worker`.
 - **Lupa `bun run build:views` setelah mengubah `views/`** — Worker memakai
   `src/generated/views.ts`. CI gagal kalau file itu tidak sinkron.
 - **POST tanpa Origin header di test** — kena 403 csrf (kalau Origin ada tapi

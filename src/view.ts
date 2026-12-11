@@ -4,12 +4,16 @@ import type { Context } from "hono";
 import type { PublicUser } from "./models/user.model";
 
 /**
- * Sumber template: filesystem (Bun) atau objek in-memory (Cloudflare Workers).
- * `resolvePath` mengubah nama template jadi key, `readFile` mengambil isinya.
+ * Sumber template: filesystem (Bun) atau fungsi ter-precompile (Cloudflare
+ * Workers). `resolvePath` mengubah nama template jadi key, `readFile` mengambil
+ * isinya dari disk, dan `register` (opsional) mendaftarkan template yang sudah
+ * dikompilasi ke Eta — dipakai Workers, yang tidak boleh memakai `new Function`.
  */
 export interface ViewLoader {
   resolvePath(template: string): string;
   readFile(path: string): string;
+  /** Daftarkan template hasil kompilasi (Workers). Kalau ada, `cache` dinyalakan. */
+  register?(eta: Eta): void;
 }
 
 let eta = new Eta({ autoEscape: true, cache: false });
@@ -17,14 +21,18 @@ let configured = false;
 
 /**
  * Pasang loader template. Dipanggil sekali oleh entry point:
- * - `src/index.ts`      → `fsViewLoader()` (Bun)
- * - `src/worker.ts`     → `memoryViewLoader(views)` (Workers)
+ * - `src/index.ts`      → `fsViewLoader()` (Bun: baca disk, hot reload)
+ * - `src/worker.ts`     → `precompiledViewLoader(views)` (Workers)
  * - `test/helpers.ts`   → `fsViewLoader()`
  */
 export function configureViews(loader: ViewLoader, opts: { cache?: boolean } = {}) {
-  eta = new Eta({ autoEscape: true, cache: opts.cache ?? false });
+  // Loader ter-precompile: template statis & sudah terdaftar, jadi cache wajib
+  // menyala. Tanpa cache, Eta akan memanggil readFile → error.
+  const cache = opts.cache ?? loader.register !== undefined;
+  eta = new Eta({ autoEscape: true, cache });
   eta.resolvePath = (template: string) => loader.resolvePath(template);
   eta.readFile = (path: string) => loader.readFile(path);
+  loader.register?.(eta);
   configured = true;
 }
 

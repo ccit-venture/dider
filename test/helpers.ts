@@ -31,7 +31,7 @@ export function createTestApp(opts: { storage?: Storage } = {}) {
     db,
     storage: opts.storage ?? new LocalStorage("."),
     // origin default test = http://localhost:3000 (lihat formHeaders)
-    csrfOrigin: "http://localhost:3000",
+    csrfOrigins: "http://localhost:3000",
   });
 }
 

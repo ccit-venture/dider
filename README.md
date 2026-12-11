@@ -108,9 +108,16 @@ bun run db:migrate:remote
 bun run deploy:worker
 ```
 
-Set `CSRF_ORIGIN` di `wrangler.jsonc` ke origin publik — kalau beda, semua form
-POST ditolak 403. Panduan lengkap (termasuk migrasi data dari SQLite dan
-batas platform): **[docs/deploy-cloudflare-workers.md](docs/deploy-cloudflare-workers.md)**.
+Set `CSRF_ORIGIN` di `wrangler.jsonc` ke origin publik (boleh daftar dipisah
+koma, mis. `http://localhost:8787,https://dider.<subdomain>.workers.dev`) — kalau
+beda, form POST ditolak 403. **Domain belum perlu**: `*.workers.dev` sudah HTTPS
+dan stabil. Panduan lengkap (termasuk migrasi data dari SQLite dan batas
+platform): **[docs/deploy-cloudflare-workers.md](docs/deploy-cloudflare-workers.md)**.
+
+Sebelum deploy, jalankan `bun run smoke:worker` — skrip itu menjalankan worker
+sungguhan (workerd + D1 + R2 lokal) dan menelusuri register → upload → reader →
+file, sehingga bug runtime seperti `EvalError` (template Eta dikompilasi dengan
+`new Function`, dilarang Workers) tertangkap lebih awal.
 
 Kalau hanya ingin CDN/HTTPS Cloudflare tanpa D1, cukup nyalakan proxy oranye +
 SSL mode *Full (strict)* di depan instance Docker — nol perubahan kode.
@@ -124,7 +131,7 @@ Lihat `.env.example`. `.env` tidak pernah di-commit.
 | `PORT` | `3000` | Port HTTP server |
 | `DB_DRIVER` | `sqlite` | `sqlite` (aktif) atau `supabase` (belum diimplementasikan) |
 | `DB_FILE` | `data/app.db` | Lokasi file SQLite |
-| `CSRF_ORIGIN` | `http://localhost:3000` | Origin yang diizinkan untuk form POST |
+| `CSRF_ORIGIN` | `http://localhost:3000` | Origin yang diizinkan untuk form POST (boleh daftar dipisah koma) |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | – | Hanya untuk `DB_DRIVER=supabase` |
 
 ## Perintah
@@ -134,8 +141,9 @@ Lihat `.env.example`. `.env` tidak pernah di-commit.
 | `bun run dev` | Server + hot reload |
 | `bun run dev:css` | Tailwind watch (terminal terpisah) |
 | `bun run build:css` | Build CSS sekali (dipakai CI & Docker) |
-| `bun run build:assets` | CSS + vendor pdfjs/page-flip + bundle template (untuk Workers) |
+| `bun run build:assets` | CSS + vendor pdfjs/page-flip + precompile template (untuk Workers) |
 | `bun run dev:worker` | `wrangler dev` — Worker lokal dengan D1 + R2 |
+| `bun run smoke:worker` | Smoke test worker sungguhan: halaman, register, upload, R2 Range |
 | `bun run deploy:worker` | Build aset lalu `wrangler deploy` |
 | `bun run db:migrate:local` / `:remote` | Terapkan skema D1 |
 | `bun run start` | Jalankan tanpa hot reload |

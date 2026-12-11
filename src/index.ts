@@ -13,7 +13,7 @@ const db = await initDb();
 const app = createApp({
   db,
   storage: new LocalStorage("."),
-  csrfOrigin: env.CSRF_ORIGIN,
+  csrfOrigins: env.CSRF_ORIGIN,
   installStatic,
 });
 
