@@ -6,7 +6,7 @@ Dider sudah disiapkan untuk dua target runtime dari satu basis kode:
 |---|---|---|
 | Database | SQLite (`bun:sqlite`) | **D1** |
 | File PDF | `uploads/` di disk | **R2** |
-| Template Eta | dibaca dari disk | di-bundle ke `src/generated/views.ts` |
+| Template Eta | dibaca dari disk | di-precompile jadi fungsi (`src/generated/views.ts`) |
 | Aset statis | `serveStatic` | binding `assets` |
 | Password | argon2 (`Bun.password`) | PBKDF2 (WebCrypto) |
 
@@ -60,8 +60,10 @@ bun run db:migrate:local     # untuk `wrangler dev`
 bun run db:migrate:remote    # untuk produksi
 ```
 
-Isi skema ada di `migrations/0001_init.sql` (bentuknya sama dengan `migrate()`
-di `src/db.ts`). Catatan D1:
+Isi skema ada di `migrations/0001_init.sql` — **satu-satunya** sumber kebenaran:
+`src/db.ts` mengimpor file yang sama sebagai teks untuk SQLite lokal, jadi
+skema Bun dan D1 tidak bisa berbeda. (Belum ada migrasi inkremental: perubahan
+skema = ubah file ini lalu terapkan ulang.) Catatan D1:
 
 - Tidak ada `PRAGMA` (WAL/foreign_keys) — jangan bergantung pada `ON DELETE
   CASCADE`; hapus relasi secara eksplisit di kode.
@@ -80,14 +82,20 @@ di `src/db.ts`). Catatan D1:
     { "binding": "DB", "database_name": "dider-db", "database_id": "<uuid>" }
   ],
   "r2_buckets": [{ "binding": "PDFS", "bucket_name": "dider-pdfs" }],
-  "vars": { "CSRF_ORIGIN": "https://dider.example.com" },
+  "vars": { "CSRF_ORIGIN": "http://localhost:8787,https://dider.<subdomain>.workers.dev" },
   "observability": { "enabled": true }
 }
 ```
 
-**`CSRF_ORIGIN` wajib** sama dengan origin yang dipakai browser (tanpa slash di
-akhir). Kalau beda, semua form POST ditolak **403** — ini penyebab gagal deploy
-paling sering.
+**`CSRF_ORIGIN` wajib** memuat origin yang dipakai browser (tanpa slash di
+akhir). Boleh **daftar dipisah koma** — biasanya kamu butuh lebih dari satu:
+`http://localhost:8787` (dev), `https://dider.<subdomain>.workers.dev`
+(produksi), dan origin preview/version deployment (subdomain-nya acak). Kalau
+beda, form POST ditolak **403** — ini penyebab gagal deploy paling sering.
+
+> Catatan: browser modern mengirim `Sec-Fetch-Site: same-origin`, jadi form dari
+> halaman sendiri tetap lolos. `CSRF_ORIGIN` yang menentukan apakah request
+> lintas-situs ditolak — tetap isi dengan benar, jangan diandalkan kosong.
 
 ## 5. Build aset lalu deploy
 
@@ -101,23 +109,56 @@ bunx wrangler deploy
 - `build:vendor` menyalin `pdfjs-dist` dan `page-flip` ke `public/vendor/`
   supaya path di `views/homepage/read.eta.html` tetap sama
   (`/vendor/pdfjs-dist/build/pdf.min.mjs`, dst).
-- `build:views` menanam semua template ke `src/generated/views.ts` (Workers
-  tidak punya filesystem). File itu **di-commit**; CI gagal kalau tidak sinkron.
+- `build:views` **mengompilasi** semua template Eta menjadi fungsi murni di
+  `src/generated/views.ts`. Ini wajib, bukan optimasi: Workers melarang
+  `new Function`, dan Eta mengompilasi template dengan cara itu saat runtime —
+  kalau yang ditanam hanya string sumber, **semua halaman HTML jadi 500**
+  (`EvalError: Code generation from strings disallowed`). File itu **di-commit**;
+  CI gagal kalau tidak sinkron.
 
 Atau satu perintah: `bun run deploy:worker`.
 
-## 6. Domain
+## 6. Domain (opsional)
 
-Dashboard Cloudflare → Workers & Pages → `dider` → **Settings → Domains &
-Routes** → tambahkan `dider.example.com`. Lalu perbarui `CSRF_ORIGIN` bila
-domainnya berbeda, dan deploy ulang.
+**Tidak punya domain? Tidak masalah.** `*.workers.dev` sudah HTTPS dan stabil:
+
+```bash
+bunx wrangler deploy        # cetak https://dider.<subdomain-akun>.workers.dev
+```
+
+Isi `CSRF_ORIGIN` dengan origin itu, deploy ulang, selesai. Tidak ada perbedaan
+kode — semua tautan di aplikasi relatif, jadi pindah domain nanti cukup mengubah
+`CSRF_ORIGIN`.
+
+Custom domain: Dashboard Cloudflare → Workers & Pages → `dider` → **Settings →
+Domains & Routes** → tambahkan `dider.example.com`. Syaratnya zona domain itu
+sudah aktif di Cloudflare. (CNAME polos dari DNS non-Cloudflare ke
+`*.workers.dev` **tidak** bekerja — Cloudflare memetakan worker lewat Host.)
+
+Kalau memakai versi/preview (`wrangler versions upload`), alamat preview-nya
+berbeda dan acak: tambahkan origin preview tersebut ke `CSRF_ORIGIN`, kalau tidak
+semua form POST di preview akan 403.
+
+> Tautan `/read/:slug` yang sudah disebar akan mengikuti domain saat itu. Kalau
+> berencana pindah domain, siapkan redirect 301 dari domain lama.
 
 ## 7. Verifikasi
 
+Sebelum deploy, jalankan smoke test runtime — ini menjalankan worker sungguhan
+(workerd + D1 + R2 lokal) dan menelusuri jalur pengguna: register → upload PDF →
+buka reader → unduh file (200) → Range (206).
+
 ```bash
-curl -s  https://dider.example.com/health          # {"ok":true,"driver":"d1"}
-curl -sI https://dider.example.com/style.css       # 200 text/css
-curl -sI https://dider.example.com/vendor/pdfjs-dist/build/pdf.min.mjs   # 200
+bun run smoke:worker
+```
+
+Setelah deploy:
+
+```bash
+curl -s  https://dider.workers.dev/health          # {"ok":true,"driver":"d1"}
+curl -sI https://dider.workers.dev/                # 200 text/html (BUKAN 500)
+curl -sI https://dider.workers.dev/style.css       # 200 text/css
+curl -sI https://dider.workers.dev/vendor/pdfjs-dist/build/pdf.min.mjs   # 200
 ```
 
 Checklist manual setelah deploy:
@@ -134,11 +175,12 @@ Checklist manual setelah deploy:
 
 ```bash
 bun run build:views          # sekali, atau setiap kali views/ berubah
-bun run dev:worker           # wrangler dev; D1 & R2 lokal otomatis
+bun run dev:worker           # wrangler dev di :8787; D1 & R2 lokal otomatis
 ```
 
 Data lokal D1 disimpan wrangler di `.wrangler/` (gitignored). Jalankan
-`bun run db:migrate:local` untuk membuat tabelnya.
+`bun run db:migrate:local` untuk membuat tabelnya, dan pastikan `CSRF_ORIGIN` di
+`wrangler.jsonc` memuat `http://localhost:8787` agar form POST lokal tidak 403.
 
 ---
 
@@ -149,10 +191,11 @@ Data lokal D1 disimpan wrangler di `.wrangler/` (gitignored). Jalankan
 | Adapter DB | `src/db/{types,bun,d1}.ts` | model memakai `DbAdapter`, semua method async |
 | Storage | `src/lib/storage{,.local,.r2}.ts` | key `uploads/<uuid>.pdf`, R2 dengan Range |
 | Password | `src/lib/password.ts` | PBKDF2 di Workers |
-| Template | `src/lib/view-loader.{fs,memory}.ts` | `configureViews()` di entry point |
-| Entry | `src/worker.ts` | `createApp({ db, storage, csrfOrigin })` |
+| Template | `src/lib/view-loader.{fs,precompiled}.ts` | Workers memakai template ter-precompile (tanpa `new Function`) |
+| CSRF | `src/app.ts` (`parseCsrfOrigins`) | `CSRF_ORIGIN` boleh daftar dipisah koma |
+| Entry | `src/worker.ts` | `createApp({ db, storage, csrfOrigins })` |
 | Aset | `src/static.bun.ts` vs binding `assets` | |
-| Skema | `migrations/0001_init.sql` | untuk D1 |
+| Skema | `migrations/0001_init.sql` | satu file untuk SQLite lokal & D1 |
 
 ## Migrasi data dari instance Bun (SQLite) ke D1
 
@@ -183,6 +226,7 @@ Angka bisa berubah — cek dokumentasi Cloudflare sebelum mengandalkannya:
 |---|---|
 | CPU time per request | PBKDF2 100k iterasi cukup berat; uji dulu di paket Free |
 | Ukuran body request (~100MB) | PDF dibatasi 50MB di aplikasi — aman, tapi lindungi dari upload paralel |
+| Memori per isolate (128MB) | Upload 50MB berarti body + `File` + `ArrayBuffer` hidup bersamaan. **Jangan naikkan** batas 50MB; kalau perlu PDF jauh lebih besar, unggah langsung ke R2 (presigned URL) di luar aplikasi |
 | Ukuran & write throughput D1 | metadata kecil; **jangan** simpan PDF di D1 |
 | `views` di-increment tiap buka reader | satu write per request; kalau traffic naik, pertimbangkan batching |
 | Egress R2 | gratis ke internet; storage & operasi dihitung |

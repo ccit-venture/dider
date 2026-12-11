@@ -42,6 +42,8 @@ COPY --from=build /app/public ./public
 COPY package.json bun.lock ./
 COPY src ./src
 COPY views ./views
+# Skema SQL — diimpor sebagai teks oleh src/db.ts (`migrations/0001_init.sql`).
+COPY migrations ./migrations
 COPY supabase ./supabase
 
 # Folder yang harus writable (di-overlay volume saat dijalankan).

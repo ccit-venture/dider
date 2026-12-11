@@ -29,9 +29,16 @@
     }
   ],
 
-  // WAJIB disesuaikan dengan origin publik — kalau beda, semua form POST 403.
+  // Origin yang diizinkan untuk form POST (CSRF), dipisah koma.
+  //
+  // WAJIB disesuaikan: `http://localhost:8787` untuk `wrangler dev` lokal, dan
+  // origin publik (mis. `https://dider.<subdomain-akun>.workers.dev`). Kalau
+  // memakai `wrangler versions deploy`/preview, subdomain-nya acak — tambahkan
+  // juga origin preview itu di sini, kalau tidak semua form POST di preview 403.
+  //
+  // Tanpa custom domain pun bisa: cukup pakai origin `*.workers.dev`.
   "vars": {
-    "CSRF_ORIGIN": "https://dider.example.com"
+    "CSRF_ORIGIN": "http://localhost:8787,http://localhost:3000,https://dider.example.workers.dev"
   },
 
   "observability": {

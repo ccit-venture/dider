@@ -7,6 +7,7 @@
     "dev": "bun run --hot src/index.ts",
     "dev:css": "bunx @tailwindcss/cli -i src/styles/input.css -o public/style.css --watch",
     "dev:worker": "bun run build:views && bunx wrangler dev",
+    "smoke:worker": "bash scripts/smoke-worker.sh",
     "build:css": "bunx @tailwindcss/cli -i src/styles/input.css -o public/style.css",
     "build:views": "bun run scripts/build-views.ts",
     "build:vendor": "bun run scripts/build-vendor.ts",

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { env } from "bun";
 import { mkdirSync } from "fs";
 import { bunAdapter } from "./db/bun";
+import schemaSql from "../migrations/0001_init.sql" with { type: "text" };
 import type { Db, Driver } from "./db/types";
 
 export type { Db, Driver, DbAdapter, DbStatement } from "./db/types";
@@ -53,69 +54,18 @@ function dirname(file: string): string {
 }
 
 /**
- * Skema (fresh) untuk SQLite. Proyek ini belum punya migrasi inkremental:
- * kalau skema berubah, ubah definisi di bawah (+ `migrations/0001_init.sql`
- * untuk D1) lalu buat ulang database lokal.
+ * Terapkan skema untuk SQLite lokal.
+ *
+ * Skema TIDAK ditulis di sini: sumber kebenarannya `migrations/0001_init.sql`
+ * (file yang sama dipakai D1). Proyek ini belum punya migrasi inkremental —
+ * kalau skema berubah, ubah file SQL itu lalu buat ulang database lokal
+ * (atau tulis file migrasi baru + jalankan ke D1 saat deploy).
  */
 export function migrate(db: Database) {
-  db.exec(`
-    -- Akun: role 'admin' (internal CCIT) atau 'contributor' (pengunggah).
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      username TEXT UNIQUE NOT NULL,
-      full_name TEXT,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'contributor'
-        CHECK (role IN ('admin','contributor')),
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    -- Sesi login (cookie 'sid').
-    CREATE TABLE IF NOT EXISTS sessions (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    -- Dokumen PDF. status = sumber kebenaran tampil/tidaknya sebuah dokumen;
-    -- archived_at & deleted_at hanya jejak waktu.
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      pdf_path TEXT NOT NULL,
-      category TEXT NOT NULL DEFAULT 'latest',
-      status TEXT NOT NULL DEFAULT 'published'
-        CHECK (status IN ('published','archived','trashed')),
-      views INTEGER NOT NULL DEFAULT 0,
-      uploader_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-      archived_at TEXT,
-      deleted_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    -- Label terkurasi (didefinisikan admin) — mencegah label liar seperti
-    -- "DM" vs "digital marketing".
-    CREATE TABLE IF NOT EXISTS labels (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    -- Relasi many-to-many dokumen ↔ label.
-    CREATE TABLE IF NOT EXISTS project_labels (
-      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
-      PRIMARY KEY (project_id, label_id)
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status, uploader_id);
-    CREATE INDEX IF NOT EXISTS idx_projects_views ON projects(views DESC);
-    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-    CREATE INDEX IF NOT EXISTS idx_project_labels_label ON project_labels(label_id);
-  `);
+  // Satu sumber kebenaran skema: file SQL yang sama dipakai untuk D1
+  // (`wrangler d1 execute --file=migrations/0001_init.sql`). Diimpor sebagai teks
+  // supaya ikut ter-bundle (tidak bergantung pada cwd/isi image Docker).
+  db.exec(schemaSql);
 
   // Jangan sampai tidak ada admin sama sekali: user terlama jadi admin.
   const adminCount = db.query("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get() as {

@@ -102,6 +102,14 @@ jobs:
           WRANGLER_HIDE_BANNER=true bunx wrangler deploy --dry-run --outdir /tmp/dider-worker
           test -s /tmp/dider-worker/worker.js || ls /tmp/dider-worker
 
+      - name: Smoke Worker (workerd + D1 + R2 lokal)
+        # Dry-run di atas hanya memeriksa bundling. Langkah ini menjalankan worker
+        # SUNGGUHAN lalu menelusuri jalur pengguna: halaman HTML, register,
+        # upload PDF ke R2, buka reader, unduh file (200) & Range (206).
+        # Inilah yang menangkap bug runtime seperti `EvalError` akibat template
+        # Eta dikompilasi dengan `new Function` (dilarang Workers).
+        run: bun run smoke:worker
+
       - name: Penjaga artefak (jangan sampai ter-commit)
         # Berkas runtime & rahasia tidak boleh ikut masuk repo/PR.
         run: |
