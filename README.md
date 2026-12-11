@@ -103,10 +103,14 @@ Dider juga bisa jalan serverless: **D1** untuk database, **R2** untuk PDF,
 ```bash
 bunx wrangler login
 bunx wrangler d1 create dider-db        # salin database_id ke wrangler.jsonc
-bunx wrangler r2 bucket create dider-pdfs
+bunx wrangler r2 bucket create dider-items   # R2 harus di-enable dulu di dashboard
 bun run db:migrate:remote
 bun run deploy:worker
 ```
+
+> Punya lebih dari satu organization di akun Cloudflare? Kunci targetnya dulu
+> dengan `export CLOUDFLARE_ACCOUNT_ID=<uuid-org>`, kalau tidak wrangler akan
+> bertanya interaktif (dan bisa salah org).
 
 Set `CSRF_ORIGIN` di `wrangler.jsonc` ke origin publik (boleh daftar dipisah
 koma, mis. `http://localhost:8787,https://dider.<subdomain>.workers.dev`) — kalau

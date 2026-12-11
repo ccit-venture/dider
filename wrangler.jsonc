@@ -12,33 +12,36 @@
     "binding": "ASSETS"
   },
 
+  // Subdomain publik: https://dider.pub5.workers.dev
+  // Preview URL dimatikan supaya daftar origin CSRF tidak perlu ditebak —
+  // alamat preview berubah tiap versi (`<versi>-dider.pub5.workers.dev`).
+  "workers_dev": true,
+  "preview_urls": false,
+
   // Ganti database_id dengan hasil `bunx wrangler d1 create dider-db`.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "dider-db",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "7327a87c-7c05-461f-830b-639d97b42de2"
     }
   ],
 
-  // Ganti dengan hasil `bunx wrangler r2 bucket create dider-pdfs`.
+  // Bucket R2 untuk file PDF (dibuat dengan `bunx wrangler r2 bucket create <nama>`).
   "r2_buckets": [
     {
       "binding": "PDFS",
-      "bucket_name": "dider-pdfs"
+      "bucket_name": "dider-items"
     }
   ],
 
   // Origin yang diizinkan untuk form POST (CSRF), dipisah koma.
   //
-  // WAJIB disesuaikan: `http://localhost:8787` untuk `wrangler dev` lokal, dan
-  // origin publik (mis. `https://dider.<subdomain-akun>.workers.dev`). Kalau
-  // memakai `wrangler versions deploy`/preview, subdomain-nya acak — tambahkan
-  // juga origin preview itu di sini, kalau tidak semua form POST di preview 403.
-  //
-  // Tanpa custom domain pun bisa: cukup pakai origin `*.workers.dev`.
+  // Deployment ini: produksi di `*.workers.dev` + dev lokal `wrangler dev`.
+  // Kalau nanti pakai custom domain, TAMBAHKAN origin itu di sini (jangan
+  // hapus yang lama selama masa transisi), lalu deploy ulang.
   "vars": {
-    "CSRF_ORIGIN": "http://localhost:8787,http://localhost:3000,https://dider.example.workers.dev"
+    "CSRF_ORIGIN": "https://dider.pub5.workers.dev,http://localhost:8787,http://localhost:3000"
   },
 
   "observability": {
