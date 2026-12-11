@@ -153,6 +153,12 @@ semua form POST di preview akan 403.
 > Tautan `/read/:slug` yang sudah disebar akan mengikuti domain saat itu. Kalau
 > berencana pindah domain, siapkan redirect 301 dari domain lama.
 
+**Deployment yang dipakai repo ini:** `https://dider.ccitventure.my.id` (custom
+domain, zona `ccitventure.my.id` ada di akun yang sama dengan worker) dengan
+`https://dider.pub5.workers.dev` tetap aktif sebagai cadangan — karena sebagian
+ISP Indonesia memblokir `*.workers.dev` lewat DNS. Kedua origin itu ada di
+`CSRF_ORIGIN`.
+
 ## 7. Verifikasi
 
 Sebelum deploy, jalankan smoke test runtime — ini menjalankan worker sungguhan
